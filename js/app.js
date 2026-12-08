@@ -1,0 +1,131 @@
+/* 셸: 탭 목록, 뷰 전환, 테마.
+ *
+ * 새 뷰를 붙이는 법 (js/views/아무이름.js):
+ *   App.register('flow', {
+ *     mount(el) { ... },   // 그 탭을 처음 열 때 딱 한 번. el = 그 뷰의 <section>
+ *     show(el)  { ... },   // 탭이 보일 때마다 (타이머·웹소켓 시작)
+ *     hide(el)  { ... },   // 다른 탭으로 떠날 때 (타이머·웹소켓 정지)
+ *   });
+ * 셋 다 선택 사항이다.
+ */
+const App = (() => {
+  // 탭 순서·이름·설명은 여기만 고치면 된다. short 는 모바일용 짧은 이름.
+  const VIEWS = [
+    { id: 'day',  name: '주간선물',          short: '주간선물', desc: '정규장 시간의 선물·주요 종목 흐름', badge: 'NEW' },
+    { id: 'live', name: '야간선물',          short: '야간선물', desc: '밤사이 해외 시세로 추정한 야간선물과 주요 종목 흐름' },
+    { id: 'main', name: '증시 주요일정',     short: '주요일정', desc: '경제지표, 실적, 상장 등 이달의 증시 일정' },
+    { id: 'flow', name: '증시 자금추이',     short: '자금추이', desc: '예탁금, 신용잔고 등 증시 주변 자금 흐름' },
+    { id: 'adr',  name: '공포·탐욕 / ADR',   short: '공포·탐욕', desc: '시장 심리와 등락 비율' },
+    { id: 'lock', name: '보호예수 해제',     short: '보호예수', desc: '보호예수 해제 예정 물량' },
+    { id: 'subs', name: '공모주 청약일정',   short: '공모청약', desc: '공모주 청약과 상장 일정' },
+    { id: 'val',  name: '밸류에이션',        short: '밸류',     desc: '코스피·코스닥 PER, PBR, 시가총액 추이' },
+    { id: 'ls',   name: '롱숏 투표',         short: '롱숏',     desc: '오늘 시장, 오를까 내릴까' },
+    { id: 'exp',  name: '수출입 데이터',     short: '수출입',   desc: '품목별 월간 수출입 추이' },
+  ];
+  const DEFAULT_VIEW = 'live';
+  const SITE = '마켓노트';
+
+  const byId = Object.fromEntries(VIEWS.map(v => [v.id, v]));
+  const handlers = {};      // id -> { mount, show, hide }
+  const mounted = new Set();
+  const themeSubs = [];
+  let current = null;
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+  const $ = id => document.getElementById(id);
+  const section = id => $('view-' + id);
+
+  function build() {
+    $('tabs').innerHTML = VIEWS.map(v =>
+      `<button class="tab" type="button" role="tab" id="tab-${v.id}" data-v="${v.id}" aria-controls="view-${v.id}">` +
+      `<span class="full">${v.name}</span><span class="short">${v.short}</span>` +
+      (v.badge ? `<span class="badge">${v.badge}</span>` : '') + `</button>`).join('');
+    $('views').innerHTML = VIEWS.map(v =>
+      `<section class="view" id="view-${v.id}" role="tabpanel" aria-labelledby="tab-${v.id}"></section>`).join('');
+  }
+
+  // 한 뷰의 오류가 셸 전체를 멈추지 않게 감싼다
+  function call(id, fn) {
+    const h = handlers[id];
+    if (!h || typeof h[fn] !== 'function') return;
+    try { h[fn](section(id)); } catch (e) { console.error(`[${id}.${fn}]`, e); }
+  }
+
+  function setView(id, opt = {}) {
+    if (!byId[id]) id = DEFAULT_VIEW;
+    if (id === current) return;
+    if (current) call(current, 'hide');
+    current = id;
+
+    document.querySelectorAll('.tab').forEach(b => {
+      const on = b.dataset.v === id;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on);
+      b.tabIndex = on ? 0 : -1;
+      if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    });
+    document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'view-' + id));
+    document.body.dataset.view = id;
+
+    const v = byId[id];
+    $('heroTitle').textContent = v.name;
+    $('heroDesc').textContent = v.desc;
+    document.title = `${v.name} | ${SITE}`;
+
+    if (!mounted.has(id)) { mounted.add(id); call(id, 'mount'); }
+    call(id, 'show');
+
+    store.set('mn-view', id);
+    if (!opt.fromHash && location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  }
+
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    store.set('mn-theme', t);
+    themeSubs.forEach(fn => { try { fn(t); } catch (e) { console.error(e); } });
+  }
+
+  function start() {
+    build();
+
+    $('tabs').addEventListener('click', e => {
+      const b = e.target.closest('.tab');
+      if (b) setView(b.dataset.v);
+    });
+    // 좌우 화살표로 탭 이동
+    $('tabs').addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = VIEWS.findIndex(v => v.id === current);
+      const n = VIEWS[(i + (e.key === 'ArrowRight' ? 1 : -1) + VIEWS.length) % VIEWS.length];
+      setView(n.id);
+      $('tab-' + n.id).focus();
+      e.preventDefault();
+    });
+    $('themeBtn').addEventListener('click', () =>
+      setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    window.addEventListener('hashchange', () => setView(location.hash.slice(1), { fromHash: true }));
+    // 탭이 백그라운드로 가면 현재 뷰를 쉬게 한다 (실시간 시세 연결 절약)
+    document.addEventListener('visibilitychange', () => {
+      if (current) call(current, document.hidden ? 'hide' : 'show');
+    });
+
+    // 주소의 #탭 > 지난번에 보던 탭 > 기본 탭
+    setView(byId[location.hash.slice(1)] ? location.hash.slice(1) : (store.get('mn-view') || DEFAULT_VIEW));
+  }
+
+  return {
+    VIEWS,
+    start,
+    setView,
+    register(id, h) {
+      if (!byId[id]) { console.warn('없는 뷰:', id); return; }
+      handlers[id] = h;
+    },
+    get view() { return current; },
+    get theme() { return document.documentElement.dataset.theme; },
+    onTheme(fn) { themeSubs.push(fn); },   // 캔버스 차트처럼 CSS 변수로 안 바뀌는 것들이 테마 변경을 받을 때
+  };
+})();
