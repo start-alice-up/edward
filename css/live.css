@@ -1,0 +1,40 @@
+/* 실시간 종목 카드 */
+.lv-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lv-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); }
+.lv-state b { color: var(--ink); }
+.lv-state i { width: 7px; height: 7px; border-radius: 50%; background: #d4a017; }
+.lv-state[data-st="live"] i { background: #22c55e; animation: lv-pulse 2s infinite; }
+@keyframes lv-pulse { 50% { opacity: .35; } }
+
+.lv-h { margin: 22px 0 10px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; }
+.lv-h small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.lv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+
+.lv-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 16px 10px; min-width: 0; }
+.lv-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.lv-name b { display: block; font-size: 15px; }
+.lv-name small { font-size: 11.5px; color: var(--muted); }
+.lv-chg { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.lv-chg b { display: block; font-size: 16px; }
+.lv-chg small { font-size: 12px; }
+.lv-px { margin-top: 8px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-px small { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.lv-card.is-up .lv-chg { color: var(--up); }
+.lv-card.is-down .lv-chg { color: var(--down); }
+
+.lv-spark { display: block; width: 100%; height: 56px; margin-top: 6px; color: var(--muted); }
+.lv-card.is-up .lv-spark { color: var(--up); }
+.lv-card.is-down .lv-spark { color: var(--down); }
+.lv-spark path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.lv-spark line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
+
+.lv-disc { margin-top: 22px; font-size: 12px; color: var(--muted); }
+.lv-disc p { margin: 0 0 4px; }
+
+@media (max-width: 860px) { .lv-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) {
+  .lv-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lv-card { padding: 12px 12px 8px; }
+  .lv-px { font-size: 19px; }
+  .lv-px small { display: block; margin: 0; }
+}
