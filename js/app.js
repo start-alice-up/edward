@@ -19,7 +19,7 @@ const App = (() => {
     { id: 'lock', name: '보호예수 해제',     short: '보호예수', desc: '보호예수 해제 예정 물량' },
     { id: 'subs', name: '공모주 청약일정',   short: '공모청약', desc: '공모주 청약과 상장 일정' },
     { id: 'val',  name: '밸류에이션',        short: '밸류',     desc: '코스피·코스닥 PER, PBR, 시가총액 추이' },
-    { id: 'ls',   name: '롱숏 투표',         short: '롱숏',     desc: '오늘 시장, 오를까 내릴까' },
+    { id: 'note', name: '가설노트',         short: '가설노트', desc: '가설을 세우고, 매매로 검증하고, 복기로 근거를 쌓는 공간' },
     { id: 'exp',  name: '수출입 데이터',     short: '수출입',   desc: '품목별 월간 수출입 추이' },
   ];
   const DEFAULT_VIEW = 'live';

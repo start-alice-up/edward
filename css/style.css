@@ -1,33 +1,43 @@
 /* ── 색상 토큰: 색은 전부 여기서만 정한다 ── */
 :root {
-  --bg: #f4f5f7;
+  /* 아이리스 계열 */
+  --iris-royal: #5b4fcf;      /* 로얄 아이리스: 강조 */
+  --iris-midnight: #2b2560;   /* 미드나잇 아이리스: 짙은 면 */
+  --iris-light: #8f86e6;      /* 밝은 아이리스 */
+  --iris-mist: #ecebfb;       /* 아주 옅은 아이리스: 배경 틴트 */
+
+  --bg: #f4f4fa;
   --card: #ffffff;
-  --ink: #191f28;
-  --muted: #6b7684;
-  --line: #e5e8eb;
-  --accent: #ff5a1f;
-  --accent-soft: #fff0e9;
-  --up: #e5372e;      /* 상승: 빨강 (한국식) */
-  --down: #2563eb;    /* 하락: 파랑 */
-  --hero-a: #1b2540;
-  --hero-b: #2b3a67;
-  --shadow: 0 1px 3px rgba(0, 0, 0, .06);
+  --ink: #1b1a2e;
+  --muted: #6c6b85;
+  --line: #e4e3f0;
+  --accent: var(--iris-royal);
+  --accent-soft: var(--iris-mist);
+  --up: #e5372e;      /* 상승·수익: 빨강 (한국식) */
+  --down: #2563eb;    /* 하락·손실: 파랑 */
+  --hero-a: #1b2540;  /* 곤색 */
+  --hero-b: var(--iris-midnight);
+  --hero-eyebrow: #b6afff;
+  --shadow: 0 1px 3px rgba(43, 37, 96, .08);
   --radius: 16px;
   --maxw: 1080px;
 }
 :root[data-theme="dark"] {
-  --bg: #0f1115;
-  --card: #1a1d24;
-  --ink: #eceff3;
-  --muted: #9aa4b2;
-  --line: #2a2f3a;
-  --accent: #ff7a45;
-  --accent-soft: #33221a;
+  --iris-royal: #7a6ee6;
+  --iris-light: #a9a2f5;
+  --iris-mist: #26234a;
+
+  --bg: #0e0e18;
+  --card: #181828;
+  --ink: #ecebf7;
+  --muted: #9c9bb8;
+  --line: #2a2944;
+  --accent: var(--iris-light);
   --up: #ff6b61;
   --down: #6ea0ff;
-  --hero-a: #161b2b;
-  --hero-b: #222c4a;
-  --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  --hero-a: #151c33;
+  --hero-b: #2b2560;
+  --shadow: 0 1px 3px rgba(0, 0, 0, .45);
 }
 
 * { box-sizing: border-box; }
@@ -60,13 +70,11 @@ a { color: inherit; text-decoration: none; }
 .brand-mark {
   width: 28px; height: 28px; border-radius: 8px;
   display: grid; place-items: center;
-  background: var(--accent); color: #fff; font-weight: 900;
+  background: linear-gradient(135deg, var(--iris-royal), var(--iris-midnight)); color: #fff; font-weight: 900;
 }
 .brand-name b { color: var(--accent); }
 .top-right { display: flex; align-items: center; gap: 10px; }
 
-.viewers { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-.viewers .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
 
 .theme-btn {
   display: inline-flex; padding: 3px; border: 0; border-radius: 999px;
@@ -99,7 +107,7 @@ a { color: inherit; text-decoration: none; }
 .tab .short { display: none; }
 .tab .badge {
   margin-left: 4px; padding: 1px 5px; border-radius: 999px;
-  background: var(--accent); color: #fff; font-size: 9.5px; font-weight: 800; vertical-align: 2px;
+  background: var(--iris-royal); color: #fff; font-size: 9.5px; font-weight: 800; vertical-align: 2px;
 }
 .tab:focus-visible, .theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
@@ -108,9 +116,11 @@ a { color: inherit; text-decoration: none; }
 .hero {
   padding: 22px 24px; margin-bottom: 16px;
   border-radius: var(--radius); color: #fff;
-  background: linear-gradient(120deg, var(--hero-a), var(--hero-b));
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(143, 134, 230, .28), transparent 55%),
+    linear-gradient(120deg, var(--hero-a) 35%, var(--hero-b));
 }
-.hero-eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .12em; color: #ff8a5c; }
+.hero-eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--hero-eyebrow); }
 .hero h1 { margin: 0; font-size: 24px; font-weight: 800; }
 .hero p:last-child { margin: 6px 0 0; font-size: 13.5px; opacity: .8; }
 
