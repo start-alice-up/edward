@@ -52,7 +52,7 @@ function makeLive(viewId, sess) {
     const cards = g => ITEMS.filter(x => x.grid === g).map(x => `
       <article class="lv-card" id="lv-${x.id}">
         <header>
-          <span class="lv-logo" style="--c:${x.color}">${x.logo}</span>
+          <span class="lv-logo" style="--c:${x.color}">${x.logo}<img src="logos/${x.sub}.png" alt="${x.name} 로고" width="42" height="42" onerror="this.remove()"></span>
           <div class="lv-name"><b>${x.name}</b><small>${x.sub}</small></div>
           <div class="lv-chg"><b data-f="pct"></b><small data-f="amt"></small></div>
         </header>
@@ -64,7 +64,7 @@ function makeLive(viewId, sess) {
       <div class="lv-top">
         <div class="lv-box">원/달러 환율 <b id="lvFx">—</b><small id="lvFxNote"></small></div>
         <div class="lv-box" title="선물 추정치 × 코스피 환산비율">${sess.ekLabel} <b id="lvEk">—</b><span id="lvEkc"></span></div>
-        <div class="lv-info">${sess.info}</div>
+        <div class="lv-info"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5v.01"/></svg><span>${sess.info}</span></div>
       </div>
       <h2 class="lv-h">아시아 주요종목<small>${sess.asiaSub}</small>
         <span class="lv-state" id="lvState"><i></i><b>연결 중</b></span></h2>
@@ -98,6 +98,7 @@ function makeLive(viewId, sess) {
       if (s.shown != null && v !== s.shown) {                    // 값이 바뀌면 잠깐 번쩍
         px.classList.remove('fl-up', 'fl-down'); void px.offsetWidth;
         px.classList.add(v > s.shown ? 'fl-up' : 'fl-down');
+        setTimeout(() => px.classList.remove('fl-up', 'fl-down'), 60);     // 배경이 0.9초에 걸쳐 빠진다
       }
       px.innerHTML = text; s.shown = v;
     }
@@ -220,6 +221,19 @@ function makeLive(viewId, sess) {
   }
   const onCtx = (coin, c) => { ctx[coin] = c; charts.onCtx(coin, c); };
 
+  /* 화면이 좁아도 PC 배치 그대로 두고, 패널 전체를 같은 비율로 줄인다 (1072px 기준). */
+  function fitPanel() {
+    const panel = root.querySelector('.lv-panel'), D = 1072;
+    const fit = () => {
+      const w = root.clientWidth; if (!w) return;
+      const on = w < D;
+      panel.style.width = on ? D + 'px' : '';
+      panel.style.zoom = on ? w / D : '';
+    };
+    fit();
+    try { new ResizeObserver(fit).observe(root); } catch (e) { window.addEventListener('resize', fit); }
+  }
+
   async function start() {
     const my = ++gen;
     const coins = [...new Set([...ITEMS.map(x => x.coin), ...charts.coins, FX_COIN, JPY_COIN])];
@@ -246,7 +260,7 @@ function makeLive(viewId, sess) {
 
   App.register(viewId, {
     mount(el) {
-      root = el; build(); charts.mount(el.querySelector('#lvNight'));
+      root = el; build(); charts.mount(el.querySelector('#lvNight')); fitPanel();
       window.addEventListener('resize', sparks);
       App.onTheme(sparks);
     },

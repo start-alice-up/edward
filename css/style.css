@@ -67,11 +67,7 @@ a { color: inherit; text-decoration: none; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; }
-.brand-mark {
-  width: 28px; height: 28px; border-radius: 8px;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--iris-royal), var(--iris-midnight)); color: #fff; font-weight: 900;
-}
+.brand-mark { width: 30px; height: 30px; display: block; }
 .brand-name b { color: var(--accent); }
 .top-right { display: flex; align-items: center; gap: 10px; }
 
@@ -80,10 +76,11 @@ a { color: inherit; text-decoration: none; }
   display: inline-flex; padding: 3px; border: 0; border-radius: 999px;
   background: var(--bg); font-size: 12.5px; font-weight: 700;
 }
-.theme-btn span { padding: 4px 11px; border-radius: 999px; color: var(--muted); }
+.theme-btn span { display: flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; color: var(--muted); }
+.theme-btn svg { width: 14px; height: 14px; }
 :root[data-theme="light"] .theme-btn .t-light,
 :root[data-theme="dark"] .theme-btn .t-dark {
-  background: var(--card); color: var(--ink); box-shadow: var(--shadow);
+  background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
 }
 
 /* ── 탭 ── */
@@ -116,10 +113,18 @@ a { color: inherit; text-decoration: none; }
 .hero {
   padding: 22px 24px; margin-bottom: 16px;
   border-radius: var(--radius); color: #fff;
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgba(143, 134, 230, .28), transparent 55%),
-    linear-gradient(120deg, var(--hero-a) 35%, var(--hero-b));
+  position: relative; overflow: hidden;
+  background: linear-gradient(120deg, var(--hero-a) 35%, var(--hero-b));
 }
+/* 오른쪽 사선 줄무늬 */
+.hero::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 42%;
+  background: repeating-linear-gradient(-62deg, var(--iris-royal) 0 26px, transparent 26px 52px);
+  -webkit-mask-image: linear-gradient(100deg, transparent 8%, #000 60%); mask-image: linear-gradient(100deg, transparent 8%, #000 60%);
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
+  opacity: .85; pointer-events: none;
+}
+.hero > * { position: relative; z-index: 1; }
 .hero-eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--hero-eyebrow); }
 .hero h1 { margin: 0; font-size: 24px; font-weight: 800; }
 .hero p:last-child { margin: 6px 0 0; font-size: 13.5px; opacity: .8; }

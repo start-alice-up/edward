@@ -154,7 +154,7 @@ function SessionChart(host, { name, sub = '' }) {
   const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
 
   try { new ResizeObserver(redraw).observe(box); } catch (e) { window.addEventListener('resize', redraw); }
-  const move = e => { hoverX = (e.touches ? e.touches[0] : e).clientX - box.getBoundingClientRect().left; redraw(); };
+  const move = e => { const r = box.getBoundingClientRect(); hoverX = ((e.touches ? e.touches[0] : e).clientX - r.left) * (box.clientWidth / r.width || 1); redraw(); };   // 패널이 축소돼 있어도 맞게
   const leave = () => { hoverX = null; redraw(); };
   box.addEventListener('mousemove', move); box.addEventListener('mouseleave', leave);
   box.addEventListener('touchmove', move, { passive: true }); box.addEventListener('touchend', leave);
