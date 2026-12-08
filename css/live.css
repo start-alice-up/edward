@@ -1,40 +1,91 @@
-/* 실시간 종목 카드 */
-.lv-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.lv-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); }
-.lv-state b { color: var(--ink); }
+/* 야간선물 탭: 종목 카드 + 차트 */
+.lv-panel { background: color-mix(in srgb, var(--iris-mist) 55%, var(--bg)); border-radius: 22px; padding: 26px 24px 20px; }
+
+.lv-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.lv-box { display: inline-flex; align-items: baseline; gap: 10px; padding: 9px 16px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lv-box b { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
+.lv-box small { font-size: 11.5px; }
+.lv-box span { font-size: 15px; font-weight: 700; white-space: pre; }
+.lv-info { margin-left: auto; padding: 4px 12px; border: 1px solid var(--iris-light); border-radius: 999px; font-size: 14px; color: var(--accent); background: var(--accent-soft); }
+
+.lv-h { position: relative; margin: 22px 0 10px; font-size: 17px; display: flex; align-items: baseline; gap: 10px; }
+.lv-panel > .lv-h:first-of-type { margin-top: 16px; }
+.lv-h small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.lv-state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-size: 12px; color: var(--muted); }
+.lv-state b { color: var(--ink); font-weight: 700; }
 .lv-state i { width: 7px; height: 7px; border-radius: 50%; background: #d4a017; }
 .lv-state[data-st="live"] i { background: #22c55e; animation: lv-pulse 2s infinite; }
 @keyframes lv-pulse { 50% { opacity: .35; } }
 
-.lv-h { margin: 22px 0 10px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; }
-.lv-h small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.lv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-
-.lv-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 16px 10px; min-width: 0; }
-.lv-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.lv-name b { display: block; font-size: 15px; }
-.lv-name small { font-size: 11.5px; color: var(--muted); }
-.lv-chg { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
-.lv-chg b { display: block; font-size: 16px; }
-.lv-chg small { font-size: 12px; }
-.lv-px { margin-top: 8px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lv-px small { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.lv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.lv-card { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 18px 20px 14px; min-width: 0; }
+.lv-card header { display: flex; align-items: center; gap: 10px; }
+.lv-logo { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 13px; font-weight: 800; letter-spacing: -.03em; }
+.lv-name { min-width: 0; }
+.lv-name b { display: block; font-size: 20px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-name small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.lv-chg { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.lv-chg b { display: block; font-size: 22px; line-height: 1.2; }
+.lv-chg small { font-size: 17px; font-weight: 700; }
 .lv-card.is-up .lv-chg { color: var(--up); }
 .lv-card.is-down .lv-chg { color: var(--down); }
 
-.lv-spark { display: block; width: 100%; height: 56px; margin-top: 6px; color: var(--muted); }
-.lv-card.is-up .lv-spark { color: var(--up); }
-.lv-card.is-down .lv-spark { color: var(--down); }
-.lv-spark path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.lv-spark line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
+.lv-px { margin-top: 10px; font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-px .dec { font-size: .8em; letter-spacing: -.3px; }
+.lv-px small { margin-left: 10px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.lv-px [data-f="px"] { transition: color .6s; }
+.lv-px .fl-up { color: var(--up); transition: none; animation: lv-fl .5s forwards; }
+.lv-px .fl-down { color: var(--down); transition: none; animation: lv-fl .5s forwards; }
+@keyframes lv-fl { to { color: var(--ink); } }
+.lv-wk { min-height: 20px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lv-wk b.up, .sc-wk b.up { color: var(--up); }
+.lv-wk b.down, .sc-wk b.down { color: var(--down); }
+.lv-spark { display: block; width: 100%; height: 52px; margin-top: 4px; }
 
 .lv-disc { margin-top: 22px; font-size: 12px; color: var(--muted); }
 .lv-disc p { margin: 0 0 4px; }
 
-@media (max-width: 860px) { .lv-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 520px) {
-  .lv-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .lv-card { padding: 12px 12px 8px; }
-  .lv-px { font-size: 19px; }
-  .lv-px small { display: block; margin: 0; }
+/* 구간 차트 */
+.sc { padding: 16px 18px 6px; border: 0; border-radius: 20px; }
+.sc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.sc-name { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.sc-name span { font-weight: 500; opacity: .8; }
+.sc-px { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.sc-px b { font-size: 28px; font-weight: 800; letter-spacing: -.01em; }
+.sc-chg { font-size: 21px; font-weight: 700; color: var(--muted); }
+.sc-chg.up { color: var(--up); }
+.sc-chg.down { color: var(--down); }
+.sc-wk { font-size: 13px; color: var(--muted); }
+.sc-tag { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--bg); font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.sc-tag.live { color: #0ca678; }
+.sc-tag.live::before { content: "● "; }
+.sc-box { position: relative; height: 380px; }
+.sc-box canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.sc-ov { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; }
+
+.nc-cfg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.nc-cfg input { width: 92px; margin-left: 4px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.nc-cfg button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; }
+.nc-cfg button:hover { border-color: var(--iris-light); }
+.nc-cfg small { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .lv-grid { grid-template-columns: repeat(2, 1fr); }
+  .lv-info { margin-left: 0; }
+  .lv-px { font-size: 28px; }
+}
+@media (max-width: 560px) {
+  .lv-panel { padding: 14px 10px; border-radius: 16px; }
+  .lv-grid { gap: 8px; }
+  .lv-card { padding: 12px 12px 10px; border-radius: 16px; }
+  .lv-logo { width: 30px; height: 30px; font-size: 10px; }
+  .lv-name b { font-size: 15px; }
+  .lv-chg b { font-size: 15px; }
+  .lv-chg small { font-size: 12px; }
+  .lv-px { font-size: 21px; }
+  .lv-box b { font-size: 19px; }
+  .lv-info { font-size: 12px; }
+  .sc-box { height: 300px; }
+  .sc-px b { font-size: 22px; }
+  .sc-chg { font-size: 16px; }
 }

@@ -1,14 +1,13 @@
-/* Hyperliquid 공개 시세 (읽기 전용, 키·계정 불필요).
- * xyz 덱스의 퍼페추얼 가격을 쓴다. 공식 시세가 아니다.
+/* Hyperliquid 공개 시세 (읽기 전용, 키·계정 불필요). 공식 시세가 아니다.
  *
- *   HL.ctxs()                         → { 'xyz:NVDA': { markPx, prevDayPx, ... }, ... }
- *   HL.candles(coin, '5m', 시작ms, 끝ms) → [{ t, o, h, l, c }, ...]
+ *   HL.ctxs(dex)                      → { 'xyz:NVDA': { markPx, midPx, oraclePx, ... }, ... }
+ *                                       dex: 'xyz'(기본) · 'io' · ''(본 거래소: BTC 등)
+ *   HL.candles(coin, '5m', 시작ms, 끝ms) → [{ t, o, h, l, c }, ...]   같은 요청은 1분 동안 재사용
  *   HL.stream(coins, onCtx, onState)  → { stop() }   실시간 구독
  */
 const HL = (() => {
   const INFO = 'https://api.hyperliquid.xyz/info';
   const WS = 'wss://api.hyperliquid.xyz/ws';
-  const DEX = 'xyz';
 
   async function post(body) {
     const r = await fetch(INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -16,21 +15,32 @@ const HL = (() => {
     return r.json();
   }
 
-  // 상장 폐지된 종목은 뺀다 (가격이 멈춰 있다)
-  async function ctxs() {
-    const [meta, list] = await post({ type: 'metaAndAssetCtxs', dex: DEX });
+  const dexOf = coin => coin.includes(':') ? coin.split(':')[0] : '';
+  async function ctxs(dex = 'xyz') {
+    const [meta, list] = await post(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' });
     const out = {};
-    meta.universe.forEach((u, i) => { if (!u.isDelisted) out[u.name] = list[i]; });
+    meta.universe.forEach((u, i) => { out[u.name] = list[i]; });
     return out;
   }
 
-  const candles = (coin, interval, startTime, endTime) =>
-    post({ type: 'candleSnapshot', req: { coin, interval, startTime, endTime } });
+  // 호출 한도를 아끼려고, 똑같은 봉 요청은 1분 안에 다시 보내지 않는다
+  const cache = new Map();
+  function candles(coin, interval, startTime, endTime) {
+    const body = { type: 'candleSnapshot', req: { coin, interval, startTime, endTime } }, key = JSON.stringify(body);
+    const c = cache.get(key);
+    if (c && Date.now() - c.t < 60000) return c.p;
+    const p = post(body).then(r => Array.isArray(r) ? r : []);
+    cache.set(key, { t: Date.now(), p });
+    p.catch(() => cache.delete(key));
+    if (cache.size > 300) cache.clear();
+    return p;
+  }
 
   /* 실시간: 웹소켓이 기본. 20초 넘게 조용하면 그동안은 5초마다 직접 물어본다.
    * onState: 'connecting' | 'live' | 'polling' */
   function stream(coins, onCtx, onState = () => {}) {
     let ws = null, stopped = false, wait = 1000, lastMsg = 0, retryT = 0, polling = false, n = 0;
+    const dexes = [...new Set(coins.map(dexOf))];
 
     function open() {
       if (stopped) return;
@@ -65,7 +75,7 @@ const HL = (() => {
       if (Date.now() - lastMsg < 20000 || polling) return;
       polling = true;
       try {
-        const all = await ctxs();
+        const all = Object.assign({}, ...await Promise.all(dexes.map(d => ctxs(d).catch(() => ({})))));
         if (stopped) return;
         onState('polling');
         coins.forEach(c => all[c] && onCtx(c, all[c]));
@@ -82,5 +92,5 @@ const HL = (() => {
     };
   }
 
-  return { ctxs, candles, stream };
+  return { ctxs, candles, stream, dexOf };
 })();

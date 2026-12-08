@@ -1,184 +1,160 @@
-/* 코스피200 야간선물 추정 차트 (야간선물 탭 맨 위에 붙는다. live.js 가 구동한다)
+/* 야간선물 탭의 차트 세 개: 코스피200 야간선물 추정, 나스닥100, S&P500. live.js 가 구동한다.
  *
- * 실제 야간선물 시세가 아니라 해외 시세로 만든 추정치다.
- *   등락(로그) = W_K × KR200 등락 + (1 − W_K) × (B_E × EWY 등락 + B_N × 나스닥100 등락)
- *   추정가     = 기준가 × exp(등락)
- * 등락은 모두 한국 15:30 시점 대비. 기준가는 15:30 의 KR200 가격이고, 직접 입력하면 그 값을 쓴다.
+ * ── 코스피200 야간선물 추정 (실제 야간선물 시세가 아니다) ──
+ *   기준 시각   직전 정규장 마감일의 15:45 (주간 선물 장 마감) Hyperliquid 가격
+ *   모델 등락   m = B_E·ln(EWY/EWY₀) + B_N·ln(NDX/NDX₀)
+ *   등락        W_K·ln(KR200/KR200₀) + (1−W_K)·m
+ *   추정(등락)  KR200₀ × 선물환산 × exp(등락)
+ *   추정(레벨)  지금 KR200 × NIGHT_A
+ *   최종        두 추정의 기하평균(W_LV) → 0.05 단위 반올림 → 기준가 ±8% 안으로
+ *   선물환산    주간 선물 종가 ÷ KR200₀. 종가를 직접 입력해야 적용되고, 안 넣으면 1.
+ *   당일 보정   공식 야간선물 값과 어긋날 때 그날만 곱하는 보정(%, ±0.5 이내). 직접 입력, 다음 거래일엔 0.
+ * 차트는 18:00~다음 날 08:00 구간 고정. 18:00 전에는 직전 구간을 그대로 보여 준다.
  *
- * B_E, B_N: 2026-08-30 ~ 12-08 Hyperliquid 시세로, 15:30 → 다음 날 06:00 의 KR200 등락을
- *   EWY·나스닥100 등락에 회귀해 구했다 (71밤, 설명력 0.98). 나스닥100 계수는 기간을 반으로 나누면
- *   부호가 바뀔 만큼 불안정해서, 사실상 EWY 가 모델의 전부다.
- * W_K: 공식 야간선물 종가와 맞춰 볼 자료가 없어 검증하지 못한 값이다. 직접 비교해 가며 조정할 것.
+ * ── 미국 지수 ── 1분봉 종가 + 지금 마크가격. 기준은 직전 야간 구간의 05:59 봉 종가.
  */
 const Night = (() => {
-  const K = 'xyz:KR200', E = 'xyz:EWY', N = 'xyz:XYZ100';
-  const W_K = 0.7, B_E = 0.99, B_N = 0.04;
-  const IV = 5 * 60e3;
-  const SPAN = 14.5 * 3600e3;          // 15:30 → 다음 날 06:00 (야간장 종료)
-  const OPEN = 2.5 * 3600e3;           // 18:00 야간장 시작
-  const H = 250, PAD = { l: 8, r: 58, t: 14, b: 24 };
+  const K = 'xyz:KR200', E = 'xyz:EWY', N = 'xyz:XYZ100', SP = 'xyz:SP500', MIN = Util.MIN;
+  const B_E = 0.96, B_N = 0.11, W_K = 0.70, W_LV = 0.5, NIGHT_A = 0.9991, LIMIT = 0.08, TICK = 0.05;
+  const DEF_RATIO = 6.458;     // 코스피 ÷ 코스피200 환산비율 (2026-12-08 무렵). 화면에서 고칠 수 있다.
+  const US = [{ coin: N, title: '나스닥100', name: 'NASDAQ100' }, { coin: SP, title: 'S&P500', name: 'S&P500' }];
+  const CFG_KEY = 'mn-night-cfg';
 
-  let root, timers = [], gen = 0, raf = 0;
-  let closeT = 0, ref = null, pts = [], live = {}, manual = null, hover = null, failed = false;
+  let root, charts = {}, timers = [], px = {}, KS = null, us = {}, busy = false, failAt = 0, kospi = null;
+  let cfg = { ratio: DEF_RATIO, fut: null, adj: null };
+  try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY)) || {}); } catch (e) {}
 
-  const n2 = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pctTxt = r => (r > 0 ? '+' : '') + (r * 100).toFixed(2) + '%';
-  const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
-  const $ = s => root.querySelector(s);
+  const marks = w => {
+    const uo = Util.usOpenAt(w.start), m = [{ t: w.kEnd, label: '한국 야간선물 종료', color: '#f08c00' }];
+    if (uo) m.unshift({ t: uo, label: '미국 정규장 시작', color: '#0ca678' }), m.push({ t: uo + 7.5 * Util.H, label: '미국선물 종료', color: '#7048e8', right: true });
+    return m;
+  };
+  const at = (arr, t) => { let p = null; for (const [x, v] of arr) { if (x <= t) p = v; else break; } return p; };
+  const tick = v => Math.round(v / TICK) * TICK;
 
-  function parts(k, e, n) {
-    const rk = Math.log(k / ref.k);
-    const ok = e && n && ref.e && ref.n;
-    const re = ok ? Math.log(e / ref.e) : null, rn = ok ? Math.log(n / ref.n) : null;
-    const model = ok ? B_E * re + B_N * rn : null;
-    return { rk, re, rn, model, move: ok ? W_K * rk + (1 - W_K) * model : rk };
+  // ── 코스피200 추정 ──
+  function est(e, n, k) {
+    const r = KS.ref, m = B_E * Math.log(e / r.e) + B_N * Math.log(n / r.n);
+    const mv = k ? W_K * Math.log(k / r.k) + (1 - W_K) * m : m;
+    const cur = KS.base * Math.exp(mv);
+    const v = tick((k ? Math.exp((1 - W_LV) * Math.log(cur) + W_LV * Math.log(k * NIGHT_A)) : cur) * Math.exp(KS.b));
+    const up = Math.round(KS.base * (1 + LIMIT) * 100) / 100, dn = Math.round(KS.base * (1 - LIMIT) * 100) / 100;
+    return Math.min(Math.max(v, dn), up);
   }
-  const baseLevel = () => (manual && manual.closeT === closeT ? manual.v : ref.k);
-
-  // ── 데이터 ──
-  async function load() {
-    const my = gen, now = Date.now();
-    const cT = Util.lastClose(Util.KR_CLOSE, now), end = Math.min(now, cT + SPAN);
+  async function initK() {
+    const now = Date.now(), w = Util.nightWin(now), R = Util.lastKrClose(w.start), RB = R + 15 * MIN, to = Math.min(now, w.end);
+    const [ce, cn, ck] = await Promise.all([E, N, K].map(c => HL.candles(c, '1m', R - 30 * MIN, to)));
+    const arr = rows => rows.map(x => [x.t + MIN, +x.c]);          // 봉 종가를 봉이 끝나는 시각에
+    const A = { e: arr(ce), n: arr(cn), k: arr(ck) };
+    const ref = { e: at(A.e, RB), n: at(A.n, RB), k: at(A.k, RB) };
+    if (!ref.e || !ref.n || !ref.k) throw new Error('기준 시각 시세 없음');
+    const day = Util.kDate(R), adj = cfg.fut && cfg.fut.day === day && cfg.fut.v > 0 ? cfg.fut.v / ref.k : 1;
+    const b = cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : 0;
+    KS = { win: w, R, day, ref, adj, b, base: ref.k * adj, points: [] };
+    for (const [t, v] of A.e) {
+      if (t < w.start || t > to) continue;
+      const n = at(A.n, t); if (n) KS.points.push([t, est(v, n, at(A.k, t))]);
+    }
+    paintCfg();
+  }
+  async function tickK() {
+    const c = charts[K];
+    if (busy) return; busy = true;
     try {
-      const [ck, ce, cn] = await Promise.all([K, E, N].map(c => HL.candles(c, '5m', cT - 4 * IV, end)));
-      if (my !== gen) return;
-      const refOf = rows => { const r = rows.filter(x => x.t + IV <= cT).pop(); return r ? +r.c : null; };
-      const r = { k: refOf(ck), e: refOf(ce), n: refOf(cn) };
-      if (!r.k) throw new Error('기준 시점 가격 없음');
-      closeT = cT; ref = r; failed = false;
-      // 봉 종가를 봉이 끝나는 시각에 찍는다. EWY·나스닥100 이 빈 구간은 직전 값을 이어 쓴다.
-      const mapOf = rows => new Map(rows.map(x => [x.t + IV, +x.c]));
-      const me = mapOf(ce), mn = mapOf(cn);
-      let le = r.e, ln = r.n;
-      pts = [];
-      ck.forEach(x => {
-        const t = x.t + IV; if (t <= cT || t > cT + SPAN) return;
-        le = me.get(t) ?? le; ln = mn.get(t) ?? ln;
-        pts.push({ t, ...parts(+x.c, le, ln) });
-      });
+      const now = Date.now();
+      if (!KS || Util.nightWin(now).start !== KS.win.start) {
+        if (now - failAt < 15000) return;
+        try { await initK(); } catch (e) { failAt = Date.now(); throw e; }
+      }
+      const w = KS.win, open = now >= w.start && now < w.end, p = px;
+      let val = KS.points.length ? KS.points[KS.points.length - 1][1] : null;
+      if (open && p[E] && p[N]) { val = est(p[E].mid, p[N].mid, p[K] && p[K].mid); KS.points.push([now, val]); }
+      c.set({ start: w.start, end: w.end, points: KS.points, base: KS.base, baseLabel: '주간 종가 기준', live: open, marks: marks(w) });
+      c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : '장 종료', live: open });
+      c.overlay(KS.points.length ? null : now < w.start ? '18:00부터 추정 차트가 그려집니다' : '평일 18:00에 새 차트가 시작됩니다');
+      kospi = val == null ? null : { v: val / KS.adj * cfg.ratio, r: val / KS.base - 1 };
     } catch (e) {
-      if (my !== gen) return;
-      if (!ref) failed = true;
-    }
-    try { manual = JSON.parse(localStorage.getItem('mn-night-base')); } catch (e) { manual = null; }
-    draw();
+      c.head({ tag: '연결 오류 · 재시도 중' });
+      if (!KS) c.overlay('다시 연결하는 중입니다');
+    } finally { busy = false; }
   }
 
-  // 지금 시세로 만든 마지막 점. 야간장이 끝났으면 만들지 않는다.
-  function livePoint() {
-    const now = Date.now();
-    if (!ref || !live[K] || now > closeT + SPAN) return null;
-    return { t: now, ...parts(live[K], live[E], live[N]) };
+  // ── 미국 지수 ──
+  async function tickUs({ coin }) {
+    const c = charts[coin], now = Date.now(), w = Util.nightWin(now);
+    let u = us[coin];
+    if (!u || u.start !== w.start) u = us[coin] = { start: w.start, points: [], kAt: 0, base: null };
+    try {
+      if (!u.points.length || now - u.kAt > 30000) {       // 분봉은 30초에 한 번, 새로 생긴 봉만
+        const from = u.points.length ? u.points[u.points.length - 1][0] - MIN : w.start;
+        const rows = await HL.candles(coin, '1m', from, Math.min(now, w.end));
+        u.kAt = Date.now();
+        const m = new Map(u.points.map(p => [p[0], p]));
+        rows.forEach(k => { if (k.t >= w.start && k.t < w.end) m.set(k.t, [k.t, +k.c]); });
+        u.points = [...m.values()].sort((a, b) => a[0] - b[0]);
+      }
+      const bt = Util.prevNightClose(w.start) - MIN;       // 직전 야간 구간의 05:59 봉
+      if (!u.base || u.base.t !== bt) {
+        const kb = await HL.candles(coin, '1m', bt, bt + MIN), k = kb.find(x => x.t === bt) || kb[0];
+        if (k) u.base = { t: bt, v: +k.c };
+      }
+      let last = u.points.length ? u.points[u.points.length - 1][1] : null;
+      if (w.live && px[coin] && px[coin].mark > 0) last = px[coin].mark;
+      const pts = u.points.slice();
+      if (w.live && last != null && pts.length) pts.push([Math.min(now, w.end), last]);
+      const base = u.base && u.base.v, wk = now >= w.kEnd ? u.points.find(x => x[0] === w.kEnd - MIN) : null;
+      c.set({ start: w.start, end: w.end, points: pts, base, baseLabel: `${Util.mdw(bt)} 05:59 기준`, live: w.live, marks: marks(w) });
+      c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : '장 종료', live: w.live });
+      c.overlay(pts.length ? null : '18:00 이후 첫 체결이 들어오면 차트가 그려집니다');
+    } catch (e) { c.head({ tag: '불러오기 실패 · 재시도 중' }); }
   }
 
-  // ── 그리기 ──
-  function draw() {
-    if (!root) return;
-    const head = $('.nc-head'), svg = $('.nc-svg');
-    if (failed || !ref) {
-      head.innerHTML = `<div class="nc-title"><b>코스피200 야간선물 추정</b></div><p class="nc-msg">${failed ? '시세를 불러오지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다.' : '불러오는 중'}</p>`;
-      svg.innerHTML = ''; return;
-    }
-    const lp = livePoint(), all = lp ? [...pts, lp] : pts, last = all[all.length - 1];
-    const base = baseLevel(), px = p => base * Math.exp(p.move);
-    const ended = Date.now() > closeT + SPAN, before = Date.now() < closeT + OPEN;
-    const cur = last ? px(last) : base, diff = cur - base;
-    const chip = (k, r) => r == null ? '' : `<span>${k} <b class="${tone(r)}">${pctTxt(Math.expm1(r))}</b></span>`;
-
-    // 입력 중인 칸은 건드리지 않는다
-    if (!head.contains(document.activeElement)) {
-      head.innerHTML = `
-        <div class="nc-title"><b>코스피200 야간선물 추정</b>
-          <span class="nc-tag">${ended ? '야간장 종료 · 06:00 기준' : before ? '야간장 시작 전 · 18:00 개장' : '야간장 진행 중'}</span></div>
-        <div class="nc-now ${tone(diff)}"><strong>${n2(cur)}</strong>
-          <span>${pctTxt(diff / base)}</span><span>${diff > 0 ? '▲' : diff < 0 ? '▼' : ''} ${n2(Math.abs(diff))}</span></div>
-        <div class="nc-chips">${last ? '<em>15:30 대비</em>' + chip('KR200', last.rk) + chip('EWY', last.re) + chip('나스닥100', last.rn) + chip('모델', last.model) : ''}</div>
-        <form class="nc-base">
-          <label>기준가 <input name="v" type="number" step="0.01" min="0" value="${base.toFixed(2)}" aria-label="기준가"></label>
-          <button>적용</button>${manual && manual.closeT === closeT ? '<button type="button" data-reset>되돌리기</button>' : ''}
-          <small>${manual && manual.closeT === closeT ? '직접 입력한 값' : '15:30 Hyperliquid KR200 가격'} · 정규장 선물 종가를 알면 넣어 주세요</small>
-        </form>`;
-    }
-
-    // 차트
-    const W = svg.clientWidth || 600, x0 = PAD.l, x1 = W - PAD.r, y0 = PAD.t, y1 = H - PAD.b;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const vals = all.map(px);
-    let lo = Math.min(base, ...vals), hi = Math.max(base, ...vals);
-    const pad = Math.max((hi - lo) * 0.12, base * 0.001); lo -= pad; hi += pad;
-    const X = t => x0 + (t - closeT) / SPAN * (x1 - x0), Y = v => y1 - (v - lo) / (hi - lo) * (y1 - y0);
-    const yb = Y(base);
-    const d = all.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(px(p)).toFixed(1)}`).join('');
-    const dFull = `M${X(closeT).toFixed(1)} ${yb.toFixed(1)}` + d.replace(/^M/, 'L');
-    const area = all.length ? `${dFull}L${X(last.t).toFixed(1)} ${yb.toFixed(1)}Z` : '';
-
-    const yt = []; for (let i = 0; i <= 4; i++) yt.push(lo + (hi - lo) * i / 4);
-    const xt = [2.5, 5.5, 8.5, 11.5, 14.5].map(h => closeT + h * 3600e3);   // 18, 21, 00, 03, 06시
-    const hv = hover != null && all.length ? all.reduce((a, b) => Math.abs(b.t - hover) < Math.abs(a.t - hover) ? b : a) : null;
-
-    svg.innerHTML = `
-      <defs>
-        <clipPath id="ncUp"><rect x="0" y="0" width="${W}" height="${yb}"/></clipPath>
-        <clipPath id="ncDn"><rect x="0" y="${yb}" width="${W}" height="${H}"/></clipPath>
-      </defs>
-      ${yt.map(v => `<line class="nc-grid" x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}"/><text class="nc-yl" x="${x1 + 6}" y="${Y(v) + 4}">${n2(v)}</text>`).join('')}
-      ${xt.map(t => `<text class="nc-xl" x="${X(t)}" y="${H - 6}" text-anchor="${t === closeT + SPAN ? 'end' : 'middle'}">${Util.kstHM(t)}</text>`).join('')}
-      <rect class="nc-pre" x="${x0}" y="${y0}" width="${X(closeT + OPEN) - x0}" height="${y1 - y0}"/>
-      <line class="nc-open" x1="${X(closeT + OPEN)}" x2="${X(closeT + OPEN)}" y1="${y0}" y2="${y1}"/>
-      <path class="nc-area up" d="${area}" clip-path="url(#ncUp)"/><path class="nc-area down" d="${area}" clip-path="url(#ncDn)"/>
-      <path class="nc-line up" d="${dFull}" clip-path="url(#ncUp)"/><path class="nc-line down" d="${dFull}" clip-path="url(#ncDn)"/>
-      <line class="nc-base-l" x1="${x0}" x2="${x1}" y1="${yb}" y2="${yb}"/>
-      <text class="nc-yl nc-bl" x="${x1 + 6}" y="${yb + 4}">${n2(base)}</text>
-      ${last && !ended ? `<circle class="nc-dot ${tone(diff)}" cx="${X(last.t)}" cy="${Y(cur)}" r="3.5"/>` : ''}
-      ${hv ? `<line class="nc-hv" x1="${X(hv.t)}" x2="${X(hv.t)}" y1="${y0}" y2="${y1}"/>
-        <circle class="nc-dot ${tone(hv.move)}" cx="${X(hv.t)}" cy="${Y(px(hv))}" r="3.5"/>
-        <text class="nc-tip" x="${Math.min(Math.max(X(hv.t), x0 + 70), x1 - 70)}" y="${y0 + 2}" text-anchor="middle">${Util.kstHM(hv.t)} · ${n2(px(hv))} (${pctTxt(Math.expm1(hv.move))})</text>` : ''}`;
+  // ── 설정: 주간 선물 종가, 코스피 환산비율 ──
+  function paintCfg() {
+    const f = root && root.querySelector('.nc-cfg'); if (!f || f.contains(document.activeElement)) return;
+    const mine = KS && cfg.fut && cfg.fut.day === KS.day;
+    f.elements.fut.value = mine ? cfg.fut.v : '';
+    f.elements.fut.placeholder = KS ? KS.ref.k.toFixed(2) : '';
+    f.elements.ratio.value = cfg.ratio;
+    f.elements.adj.value = KS && cfg.adj && cfg.adj.day === KS.day ? cfg.adj.v : '';
+    f.querySelector('small').textContent = KS
+      ? `기준일 ${Util.md(KS.R)} · 15:45 KR200 ${KS.ref.k.toFixed(2)} · 선물환산 ${KS.adj.toFixed(5)}${mine ? '' : ' (종가 미입력)'}`
+      : '';
   }
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
-
-  // ── 이벤트 ──
   function onSubmit(e) {
-    if (!e.target.closest('.nc-base')) return;
+    const f = e.target.closest('.nc-cfg'); if (!f) return;
     e.preventDefault();
-    const v = +e.target.elements.v.value;
-    if (v > 0 && ref) {
-      manual = { closeT, v };
-      try { localStorage.setItem('mn-night-base', JSON.stringify(manual)); } catch (x) {}
-    }
-    document.activeElement.blur(); draw();
+    const fut = +f.elements.fut.value, ratio = +f.elements.ratio.value, b = +f.elements.adj.value;
+    cfg.fut = fut > 0 && KS ? { day: KS.day, v: fut } : null;
+    cfg.adj = b && KS ? { day: KS.day, v: b } : null;
+    if (ratio > 0) cfg.ratio = ratio;
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (x) {}
+    document.activeElement.blur();
+    KS = null; failAt = 0; tickK();          // 기준이 바뀌었으니 처음부터 다시 계산
   }
-  function onClick(e) {
-    if (!e.target.closest('[data-reset]')) return;
-    manual = null; try { localStorage.removeItem('mn-night-base'); } catch (x) {}
-    document.activeElement.blur(); draw();
-  }
-  function onMove(e) {
-    const svg = $('.nc-svg'), r = svg.getBoundingClientRect(), cx = (e.touches ? e.touches[0] : e).clientX - r.left;
-    hover = closeT + (cx - PAD.l) / (r.width - PAD.l - PAD.r) * SPAN; schedule();
-  }
-  const onLeave = () => { hover = null; schedule(); };
 
+  const all = () => { tickK(); US.forEach(tickUs); };
   return {
-    coins: [K, E, N],
+    coins: [K, E, N, SP],
+    kospi: () => kospi,
     mount(el) {
       root = el;
-      el.innerHTML = `<section class="card nc"><div class="nc-head"></div><svg class="nc-svg" height="${H}" role="img" aria-label="코스피200 야간선물 추정 차트"></svg>
-        <p class="nc-foot">실제 야간선물 시세가 아닌 추정치입니다. Hyperliquid의 KR200·EWY·나스닥100 가격으로 계산하며 실제와 차이가 날 수 있습니다. 옅게 칠한 구간은 야간장 시작 전(15:30~18:00)입니다.</p></section>`;
+      el.innerHTML = `<h2 class="lv-h">코스피200 야간선물</h2><div data-c="${K}"></div>
+        <form class="nc-cfg">
+          <label>주간 선물 종가 <input name="fut" type="number" step="0.01" min="0"></label>
+          <label>당일 보정(%) <input name="adj" type="number" step="0.01" min="-0.5" max="0.5" placeholder="0"></label>
+          <label>코스피 환산비율 <input name="ratio" type="number" step="0.001" min="0"></label>
+          <button>적용</button><small></small>
+        </form>
+        ${US.map(u => `<h2 class="lv-h">${u.title}</h2><div data-c="${u.coin}"></div>`).join('')}`;
+      charts[K] = SessionChart(el.querySelector(`[data-c="${K}"]`), { name: '코스피200 야간선물', sub: '자체 추정' });
+      US.forEach(u => charts[u.coin] = SessionChart(el.querySelector(`[data-c="${u.coin}"]`), { name: u.name }));
       el.addEventListener('submit', onSubmit);
-      el.addEventListener('click', onClick);
-      const svg = $('.nc-svg');
-      svg.addEventListener('mousemove', onMove); svg.addEventListener('mouseleave', onLeave);
-      svg.addEventListener('touchmove', onMove, { passive: true }); svg.addEventListener('touchend', onLeave);
-      window.addEventListener('resize', schedule);
-      App.onTheme(schedule);
-      draw();
+      App.onTheme(() => Object.values(charts).forEach(c => c.redraw()));
+      paintCfg();
     },
-    start() {
-      gen++; load();
-      timers.push(setInterval(load, 5 * 60e3));      // 5분 봉 보충, 15:30 이 지나면 새 기준으로 교체
-      timers.push(setInterval(schedule, 3000));      // 지금 가격으로 마지막 점 갱신
-    },
-    stop() { gen++; timers.forEach(clearInterval); timers = []; },
-    onCtx(coin, ctx) { const p = +ctx.markPx; if (p) live[coin] = p; },
+    start() { all(); timers.push(setInterval(all, 7000)); },
+    stop() { timers.forEach(clearInterval); timers = []; },
+    onCtx(coin, ctx) { const mark = +ctx.markPx, mid = +(ctx.midPx || ctx.markPx); if (mid > 0) px[coin] = { mid, mark }; },
   };
 })();

@@ -1,208 +1,252 @@
-/* 야간선물 탭: 실시간 종목 카드.
- * 가격은 Hyperliquid(js/hl.js), 환율은 공개 환율 API. 종목은 아래 GROUPS 만 고치면 된다.
+/* 야간선물 탭: 종목 카드 + (night.js 의) 차트.
+ *
+ * 화면이 바뀌는 규칙
+ *   구간      평일 18:00 ~ 다음 날 08:00. 구간 안에서는 실시간, 밖에서는 구간 마지막 값(07:59)으로 멈춘다.
+ *   현재가    호가 중간가(없으면 마크가격). 1초마다 화면에 반영.
+ *   기준가    국내 종목 = 구간 시작 전 마지막 정규장 마감(15:30) 시점 가격
+ *             그 밖    = 직전 야간 구간 마감(05:59 봉 종가). 월요일 밤이면 토요일 05:59.
+ *   장마감 대비  06:00(한국 야간선물 종료)이 지나면, 그 시점 가격 대비 등락을 따로 보여 준다.
+ *   미니 차트  구간 전체를 가로축으로 고정한 5분 봉. 기준가 위는 빨강, 아래는 파랑.
+ *   환율      구간 안: Hyperliquid 의 원/달러 오라클. 구간 밖: 구간 중 마지막으로 본 값 → 없으면 그날 기준환율.
+ * 기준가·장마감 기준·멈춤 값·미니 차트는 종목마다 봉 요청 한 번으로 같이 얻는다 (호출 한도 절약).
  */
 (() => {
-  /* unit: krw = 달러 가격 × 환율로 원화 표시 / usd = 달러 / pt = 지수(포인트)
-   * base: kr = 한국 정규장 마감(15:30) 대비 / us = 미국 정규장 마감(뉴욕 16:00) 대비 */
-  const GROUPS = [
-    { title: '지수', items: [
-      { coin: 'xyz:KR200',  name: '코스피200', unit: 'pt', base: 'kr' },
-      { coin: 'xyz:XYZ100', name: '나스닥100', unit: 'pt', base: 'us' },
-      { coin: 'xyz:SP500',  name: 'S&P500',    unit: 'pt', base: 'us' },
-    ] },
-    { title: '국내 주요종목', items: [
-      { coin: 'xyz:SKHX',    name: 'SK하이닉스', code: '000660', unit: 'krw', base: 'kr' },
-      { coin: 'xyz:SMSN',    name: '삼성전자',   code: '005930', unit: 'krw', base: 'kr' },
-      { coin: 'xyz:HYUNDAI', name: '현대차',     code: '005380', unit: 'krw', base: 'kr' },
-    ] },
-    { title: '해외 주요종목', items: [
-      { coin: 'xyz:NVDA',  name: '엔비디아',       unit: 'usd', base: 'us' },
-      { coin: 'xyz:MU',    name: '마이크론',       unit: 'usd', base: 'us' },
-      { coin: 'xyz:AVGO',  name: '브로드컴',       unit: 'usd', base: 'us' },
-      { coin: 'xyz:TSM',   name: 'TSMC',           unit: 'usd', base: 'us' },
-      { coin: 'xyz:AMD',   name: 'AMD',            unit: 'usd', base: 'us' },
-      { coin: 'xyz:TSLA',  name: '테슬라',         unit: 'usd', base: 'us' },
-      { coin: 'xyz:AAPL',  name: '애플',           unit: 'usd', base: 'us' },
-      { coin: 'xyz:MSFT',  name: '마이크로소프트', unit: 'usd', base: 'us' },
-      { coin: 'xyz:GOOGL', name: '알파벳',         unit: 'usd', base: 'us' },
-      { coin: 'xyz:AMZN',  name: '아마존',         unit: 'usd', base: 'us' },
-      { coin: 'xyz:META',  name: '메타',           unit: 'usd', base: 'us' },
-      { coin: 'xyz:PLTR',  name: '팔란티어',       unit: 'usd', base: 'us' },
-    ] },
+  const ITEMS = [
+    { id: 'skhx', grid: 'asia', name: 'SK하이닉스', sub: '000660', coin: 'xyz:SKHX', unit: 'krw', base: 'kr', logo: 'SK', color: '#e3001b' },
+    { id: 'smsn', grid: 'asia', name: '삼성전자', sub: '005930', coin: 'xyz:SMSN', unit: 'krw', base: 'kr', logo: 'S', color: '#1428a0' },
+    { id: 'kiox', grid: 'asia', name: '키옥시아', sub: 'KIOXIA', coin: 'xyz:KIOXIA', unit: 'jpy', logo: 'K', color: '#1b1a2e' },
+    { id: 'nvda', grid: 'over', name: '엔비디아', sub: 'NVDA', coin: 'xyz:NVDA', logo: 'NV', color: '#76b900' },
+    { id: 'mu', grid: 'over', name: '마이크론', sub: 'MU', coin: 'xyz:MU', logo: 'MU', color: '#0067b1' },
+    { id: 'sndk', grid: 'over', name: '샌디스크', sub: 'SNDK', coin: 'xyz:SNDK', logo: 'SD', color: '#c8102e' },
+    { id: 'btc', grid: 'over', name: '비트코인', sub: 'BTC', coin: 'BTC', logo: '₿', color: '#f7931a' },
+    { id: 'ant', grid: 'over', name: '앤트로픽', sub: 'ANT', coin: 'xyz:ANT', logo: 'AN', color: '#d97757' },
+    { id: 'oai', grid: 'over', name: '오픈AI', sub: 'OAI', coin: 'io:OAI', logo: 'AI', color: '#10a37f' },
+    { id: 'aapl', grid: 'big', name: '애플', sub: 'AAPL', coin: 'xyz:AAPL', logo: 'AP', color: '#555b66' },
+    { id: 'tsla', grid: 'big', name: '테슬라', sub: 'TSLA', coin: 'xyz:TSLA', logo: 'TS', color: '#cc0000' },
+    { id: 'meta', grid: 'big', name: '메타', sub: 'META', coin: 'xyz:META', logo: 'MT', color: '#0866ff' },
+    { id: 'googl', grid: 'big', name: '구글', sub: 'GOOGL', coin: 'xyz:GOOGL', logo: 'G', color: '#4285f4' },
+    { id: 'msft', grid: 'big', name: '마이크로소프트', sub: 'MSFT', coin: 'xyz:MSFT', logo: 'MS', color: '#00a4ef' },
+    { id: 'amzn', grid: 'big', name: '아마존', sub: 'AMZN', coin: 'xyz:AMZN', logo: 'AM', color: '#ff9900' },
+    { id: 'spcx', grid: 'big', name: '스페이스X', sub: 'SPCX', coin: 'xyz:SPCX', logo: 'SX', color: '#3a3f48' },
+    { id: 'pltr', grid: 'big', name: '팔란티어', sub: 'PLTR', coin: 'xyz:PLTR', logo: 'PL', color: '#3a3f48' },
+    { id: 'orcl', grid: 'big', name: '오라클', sub: 'ORCL', coin: 'xyz:ORCL', logo: 'OR', color: '#c74634' },
+    { id: 'amd', grid: 'big', name: 'AMD', sub: 'AMD', coin: 'xyz:AMD', logo: 'AMD', color: '#3a3f48' },
+    { id: 'intc', grid: 'big', name: '인텔', sub: 'INTC', coin: 'xyz:INTC', logo: 'IN', color: '#0068b5' },
+    { id: 'tsm', grid: 'big', name: 'TSMC', sub: 'TSM', coin: 'xyz:TSM', logo: 'TS', color: '#cc0000' },
   ];
-  const BASE = {
-    kr: { ...Util.KR_CLOSE, label: '15:30 대비' },
-    us: { ...Util.US_CLOSE, label: '미국 정규장 마감 대비' },
-  };
-  const ITEMS = GROUPS.flatMap(g => g.items);
-  const byCoin = Object.fromEntries(ITEMS.map(x => [x.coin, x]));
-  const S = {};   // coin -> { px, prev, base, approx, closeT, series[] }
-  ITEMS.forEach(x => S[x.coin] = { px: null, prev: null, base: null, approx: false, closeT: 0, series: [] });
+  const FX_COIN = 'xyz:KRW', JPY_COIN = 'xyz:JPY', M5 = 5 * Util.MIN, M15 = 15 * Util.MIN;
+  const S = {};       // id -> { usd, shown, base, baseT, wk, frozen, pts }
+  ITEMS.forEach(x => S[x.id] = { usd: null, shown: null, base: null, baseT: 0, wk: null, frozen: null, pts: [] });
 
-  let root, stream = null, timers = [], fx = null, fxAt = '', dirty = new Set(), raf = 0, gen = 0;
+  let root, stream = null, timers = [], ctx = {}, gen = 0, fx = null, fxNote = '', jpy = 0, fxBusy = false, loadKey = '';
 
-  const lastClose = Util.lastClose;
-
-  // ── 표시 ──
-  const n0 = v => Math.round(v).toLocaleString('ko-KR');
+  const won = v => Math.round(v).toLocaleString('ko-KR');
   const n2 = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  function fmt(x, v) {
-    if (x.unit === 'krw') return fx ? '₩' + n0(v * fx) : '$' + n2(v);
-    return x.unit === 'usd' ? '$' + n2(v) : n2(v);
-  }
-  function fmtDiff(x, v) {
-    const a = Math.abs(v);
-    if (x.unit === 'krw') return fx ? n0(a * fx) : n2(a);
-    return n2(a);
-  }
-  const hhmmss = () => new Date().toTimeString().slice(0, 8);
+  const withDec = t => { const i = t.lastIndexOf('.'); return i < 0 ? t : t.slice(0, i + 1) + '<span class="dec">' + t.slice(i + 1) + '</span>'; };
+  const card = x => root.querySelector(`#lv-${x.id}`);
 
   function build() {
-    root.innerHTML = `
+    const cards = g => ITEMS.filter(x => x.grid === g).map(x => `
+      <article class="lv-card" id="lv-${x.id}">
+        <header>
+          <span class="lv-logo" style="--c:${x.color}">${x.logo}</span>
+          <div class="lv-name"><b>${x.name}</b><small>${x.sub}</small></div>
+          <div class="lv-chg"><b data-f="pct"></b><small data-f="amt"></small></div>
+        </header>
+        <div class="lv-px"><span data-f="px">—</span>${x.unit === 'krw' ? '<small>원</small>' : ''}</div>
+        <div class="lv-wk" data-f="wk"></div>
+        <canvas class="lv-spark"></canvas>
+      </article>`).join('');
+    root.innerHTML = `<div class="lv-panel">
       <div class="lv-top">
-        <span class="lv-state" id="lvState"><i></i><b>연결 중</b></span>
-        <span id="lvFx">환율 불러오는 중</span>
-        <span id="lvAt"></span>
+        <div class="lv-box">원/달러 환율 <b id="lvFx">—</b><small id="lvFxNote"></small></div>
+        <div class="lv-box" title="야간선물 추정치 × 코스피 환산비율">예상 코스피 <b id="lvEk">—</b><span id="lvEkc"></span></div>
+        <div class="lv-info"><b>장마감 대비</b>는 한국 야간선물 종료 시각 <b>06:00</b> 기준입니다</div>
       </div>
+      <h2 class="lv-h">아시아 주요종목<small>정규장 마감(15:30) 가격 대비 · 원</small>
+        <span class="lv-state" id="lvState"><i></i><b>연결 중</b></span></h2>
+      <div class="lv-grid">${cards('asia')}</div>
+      <h2 class="lv-h">해외 주요종목<small>직전 야간 마감(05:59) 대비 · 달러</small></h2>
+      <div class="lv-grid">${cards('over')}</div>
       <div id="lvNight"></div>
-      ${GROUPS.map(g => `<h2 class="lv-h">${g.title}<small>${[...new Set(g.items.map(x => BASE[x.base].label))].join(' · ')}</small></h2>
-        <div class="lv-grid">${g.items.map(x => `
-          <article class="lv-card" data-coin="${x.coin}">
-            <header>
-              <div class="lv-name"><b>${x.name}</b><small>${x.code || x.coin.split(':')[1]}</small></div>
-              <div class="lv-chg"><b data-f="pct">–</b><small data-f="diff"></small></div>
-            </header>
-            <div class="lv-px"><span data-f="px">–</span><small data-f="sub"></small></div>
-            <svg class="lv-spark" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true">
-              <line data-f="bl" x1="0" x2="300" y1="28" y2="28"/><path data-f="ln" d=""/>
-            </svg>
-          </article>`).join('')}</div>`).join('')}
+      <h2 class="lv-h">미국 빅테크<small>직전 야간 마감(05:59) 대비 · 달러</small></h2>
+      <div class="lv-grid">${cards('big')}</div>
       <div class="lv-disc">
-        <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격으로, 공식 시세가 아니며 국내 종가와 다를 수 있습니다.</p>
-        <p>등락률은 한국 15:30 또는 뉴욕 16:00 시점의 같은 거래소 가격을 기준으로 합니다. 공휴일은 반영하지 않으며, 기준 시점 가격을 못 받은 종목은 24시간 전 대비(≈ 표시)로 보여 줍니다.</p>
-        <p>원화 가격은 달러 가격에 환율을 곱한 값입니다. 환율은 하루 단위로 갱신되는 참고 환율입니다.</p>
-      </div>`;
+        <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
+        <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격이고, 등락률 기준도 같은 거래소의 기준 시각 가격이라 국내 종가와 다를 수 있습니다.</p>
+        <p>표시 구간은 평일 18:00부터 다음 날 07:59까지이며, 그 밖의 시간에는 마지막 값으로 멈춰 있습니다.</p>
+      </div></div>`;
   }
 
-  function paint(coin) {
-    const x = byCoin[coin], s = S[coin], el = root.querySelector(`[data-coin="${coin}"]`);
-    if (!el || s.px == null) return;
+  // ── 그리기 ──
+  function paint(x, win, now) {
+    const s = S[x.id], el = card(x); if (!el || el.hidden) return;
     const f = k => el.querySelector(`[data-f="${k}"]`);
-    const base = s.base ?? s.prev;
-    f('px').textContent = fmt(x, s.px);
-    f('sub').textContent = x.unit === 'krw' && fx ? '$' + n2(s.px) : '';
+    const c = ctx[x.coin];
+    if (win.live) { const p = c && +(c.midPx || c.markPx); if (p > 0) s.usd = p; }
+    else if (s.frozen) s.usd = s.frozen;                         // 구간이 끝났으면 07:59 값
+    if (s.usd == null) return;
+    const k = x.unit === 'krw' ? fx : x.unit === 'jpy' ? jpy : 1;  // 표시 통화로 바꾸는 배수
+    if (!k) return;
+
+    const v = s.usd * k, px = f('px');
+    const text = x.unit === 'krw' ? '₩' + won(v) : x.unit === 'jpy' ? '¥' + won(v) : withDec('$' + n2(v));
+    if (px.innerHTML !== text) {
+      if (s.shown != null && v !== s.shown) {                    // 값이 바뀌면 잠깐 번쩍
+        px.classList.remove('fl-up', 'fl-down'); void px.offsetWidth;
+        px.classList.add(v > s.shown ? 'fl-up' : 'fl-down');
+      }
+      px.innerHTML = text; s.shown = v;
+    }
     let dir = '';
-    if (base) {
-      const d = s.px - base, pct = d / base * 100;
-      dir = d > 0 ? 'up' : d < 0 ? 'down' : '';
-      f('pct').textContent = (s.base == null ? '≈ ' : '') + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
-      f('diff').textContent = (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + fmtDiff(x, d);
+    if (s.base) {
+      const diff = (s.usd - s.base) * k, pct = (s.usd / s.base - 1) * 100;
+      dir = Math.abs(diff) < (x.unit ? 0.5 : 0.005) ? '' : diff > 0 ? 'up' : 'down';
+      const a = Math.abs(diff), arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
+      f('pct').textContent = (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
+      f('amt').textContent = arrow + (x.unit === 'krw' ? won(a) + '원' : x.unit === 'jpy' ? '¥' + won(a) : '$' + n2(a));
+      el.title = `${x.base === 'kr' ? Util.md(s.baseT) + ' 15:30' : Util.mdw(s.baseT - Util.MIN) + ' 05:59'} 대비`;
     }
     el.classList.toggle('is-up', dir === 'up'); el.classList.toggle('is-down', dir === 'down');
 
-    // 미니 차트: 기준 시점 이후의 봉 종가 + 지금 가격
-    const pts = [...s.series, s.px];
-    if (base && pts.length > 1) {
-      const lo = Math.min(base, ...pts), hi = Math.max(base, ...pts), span = hi - lo || 1;
-      const Y = v => (52 - (v - lo) / span * 48).toFixed(1);
-      f('ln').setAttribute('d', pts.map((v, i) => `${i ? 'L' : 'M'}${(i / (pts.length - 1) * 300).toFixed(1)} ${Y(v)}`).join(''));
-      f('bl').setAttribute('y1', Y(base)); f('bl').setAttribute('y2', Y(base));
-    }
+    const wk = f('wk');
+    if (s.wk && now >= win.kEnd) {
+      const r = (s.usd / s.wk - 1) * 100, t = r > 0.005 ? 'up' : r < -0.005 ? 'down' : '';
+      wk.innerHTML = `장마감 대비 <b class="${t}">${r > 0 ? '+' : ''}${r.toFixed(2)}%</b>`;
+    } else if (wk.firstChild) wk.textContent = '';
   }
-  function schedule(coin) {
-    dirty.add(coin);
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0; dirty.forEach(paint); dirty.clear();
-      const at = root.querySelector('#lvAt'); if (at) at.textContent = '갱신 ' + hhmmss();
-    });
-  }
-  const paintAll = () => ITEMS.forEach(x => schedule(x.coin));
 
+  function spark(x, win, now) {
+    const s = S[x.id], el = card(x), cv = el && el.querySelector('canvas');
+    if (!cv || !s.pts.length) return;
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const pts = s.pts.slice(); if (s.usd && now < win.end) pts.push([now, s.usd]);
+    let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
+    if (s.base) { lo = Math.min(lo, s.base); hi = Math.max(hi, s.base); }
+    if (hi - lo < hi * 0.0005) { const m = (hi + lo) / 2; lo = m - hi * 0.00025; hi = m + hi * 0.00025; }
+    const pad = 4, X = t => (t - win.start) / (win.end - win.start) * (W - 6) + 1, Y = v => pad + (hi - v) / (hi - lo) * (H - pad * 2);
+    const st = getComputedStyle(document.documentElement), up = st.getPropertyValue('--up').trim(), dn = st.getPropertyValue('--down').trim();
+    const yb = s.base ? Y(s.base) : H;
+    if (s.base) { c.setLineDash([3, 3]); c.strokeStyle = 'rgba(140,150,160,.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Math.round(yb) + .5); c.lineTo(W, Math.round(yb) + .5); c.stroke(); c.setLineDash([]); }
+    const path = () => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); };
+    for (const [col, top, bot] of [[up, 0, yb], [dn, yb, H]]) {
+      c.save(); c.beginPath(); c.rect(0, top, W, bot - top); c.clip();
+      path(); c.lineTo(X(pts[pts.length - 1][0]), yb); c.lineTo(X(pts[0][0]), yb); c.closePath();
+      c.globalAlpha = .12; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
+      path(); c.strokeStyle = col; c.lineWidth = 1.6; c.lineJoin = 'round'; c.stroke(); c.restore();
+    }
+    const L = pts[pts.length - 1];
+    c.fillStyle = !s.base || L[1] >= s.base ? up : dn; c.beginPath(); c.arc(X(L[0]), Y(L[1]), 2.8, 0, 7); c.fill();
+  }
+  const sparks = () => { if (!root) return; const now = Date.now(), w = Util.nightWin(now); ITEMS.forEach(x => spark(x, w, now)); };
+
+  // ── 환율 ──
+  async function updateFx(win) {
+    const k = ctx[FX_COIN], hl = k && +(k.oraclePx || k.markPx);
+    const j = ctx[JPY_COIN], jp = j && +(j.midPx || j.markPx); if (jp > 50) jpy = jp;
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('mn-fx-night')); } catch (e) {}
+    if (win.live && hl > 500) {
+      fx = hl; fxNote = '';
+      try { localStorage.setItem('mn-fx-night', JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
+    } else if (!win.live && saved && saved.end === win.end) { fx = saved.v; fxNote = '마감'; }
+    else if (!fxBusy && (!fx || (!win.live && fxNote !== '마감'))) {
+      fxBusy = true;
+      try {
+        if (!win.live) {      // 구간 밖이고 저장해 둔 값도 없으면 그날 기준환율
+          const r = await (await fetch(`https://api.frankfurter.dev/v1/${Util.kDate(win.start)}?from=USD&to=KRW`)).json();
+          if (r && r.rates && r.rates.KRW) { fx = r.rates.KRW; fxNote = '마감'; }
+        }
+        if (!fx) {
+          const r = await (await fetch('https://open.er-api.com/v6/latest/USD')).json();
+          if (r && r.rates && r.rates.KRW) { fx = r.rates.KRW; fxNote = '참고'; }
+        }
+      } catch (e) {} finally { fxBusy = false; }
+    }
+    root.querySelector('#lvFx').textContent = fx ? n2(fx) + '원' : '—';
+    root.querySelector('#lvFxNote').textContent = fxNote;
+  }
+
+  function paintEk() {
+    const k = Night.kospi(), el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'); if (!k) return;
+    const c = k.v - k.v / (1 + k.r);
+    el.textContent = n2(k.v);
+    ce.className = c > 0 ? 'up' : c < 0 ? 'down' : '';
+    ce.textContent = `${c > 0 ? '▲' : c < 0 ? '▼' : ''} ${n2(Math.abs(c))}  ${k.r > 0 ? '+' : ''}${(k.r * 100).toFixed(2)}%`;
+  }
+
+  // ── 봉: 종목마다 한 번 요청으로 기준가·06:00 값·멈춤 값·미니 차트를 얻는다 ──
+  async function loadCoin(x, win) {
+    const s = S[x.id], now = Date.now();
+    const baseT = x.base === 'kr' ? Util.lastKrClose(win.start) : Util.prevNightClose(win.start);
+    const to = Math.min(now, win.end), iv = to - baseT > 40 * Util.H ? ['15m', M15] : ['5m', M5];
+    const rows = await HL.candles(x.coin, iv[0], baseT - 3 * iv[1], to);
+    const closeAt = T => { const r = rows.filter(k => k.t + iv[1] <= T).pop(); return r ? +r.c : null; };
+    s.baseT = baseT;
+    s.base = closeAt(baseT);
+    s.wk = now >= win.kEnd ? closeAt(win.kEnd) : null;
+    s.frozen = now >= win.end ? closeAt(win.end) : null;
+    s.pts = rows.filter(k => k.t >= win.start && k.t + iv[1] <= to).map(k => [k.t + iv[1], +k.c]);   // 끝난 봉만. 진행 중인 구간은 현재가 점이 맡는다
+  }
+  async function loadAll() {
+    const my = gen, win = Util.nightWin();
+    loadKey = win.start + ':' + win.live;
+    let queue = [...ITEMS], failed = [];
+    const worker = async () => {
+      while (queue.length && my === gen) {
+        const x = queue.shift();
+        try { await loadCoin(x, win); spark(x, win, Date.now()); } catch (e) { failed.push(x); }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker(), worker()]);     // 5개씩 동시에
+    if (failed.length && my === gen) setTimeout(() => { if (my === gen) { queue = failed; failed = []; worker(); } }, 20000);
+  }
+
+  function tick() {
+    const now = Date.now(), win = Util.nightWin(now);
+    if (win.start + ':' + win.live !== loadKey) loadAll();        // 18:00·08:00 을 넘어가면 기준을 다시 잡는다
+    updateFx(win);
+    ITEMS.forEach(x => paint(x, win, now));
+    paintEk();
+  }
   function setState(st) {
     const el = root.querySelector('#lvState'); if (!el || el.dataset.st === st) return;
     el.dataset.st = st;
     el.querySelector('b').textContent = { connecting: '연결 중', live: '실시간', polling: '5초 간격 갱신' }[st];
   }
-
-  // ── 데이터 ──
-  function onCtx(coin, ctx) {
-    const s = S[coin]; if (!s) return;
-    const px = +ctx.markPx; if (!px) return;
-    s.px = px; s.prev = +ctx.prevDayPx || s.prev;
-    schedule(coin);
-  }
-
-  // 환율: 하루 단위 참고 환율. 한 시간 동안은 저장해 둔 값을 쓴다.
-  async function loadFx() {
-    let c = null; try { c = JSON.parse(localStorage.getItem('mn-fx')); } catch (e) {}
-    if (c && c.v) { fx = c.v; fxAt = c.d || ''; }
-    if (!c || Date.now() - c.t > 3600e3) {
-      try {
-        const j = await (await fetch('https://open.er-api.com/v6/latest/USD')).json();
-        if (j && j.rates && j.rates.KRW) {
-          fx = j.rates.KRW;
-          fxAt = j.time_last_update_utc ? new Date(j.time_last_update_utc).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '';
-          try { localStorage.setItem('mn-fx', JSON.stringify({ v: fx, d: fxAt, t: Date.now() })); } catch (e) {}
-        }
-      } catch (e) {}
-    }
-    const el = root.querySelector('#lvFx');
-    if (el) el.textContent = fx ? `환율 ${n2(fx)}원${fxAt ? ` (${fxAt} 기준)` : ''}` : '환율을 받지 못해 달러로 표시합니다';
-    paintAll();
-  }
-
-  /* 봉 한 번 요청으로 기준가와 미니 차트를 같이 얻는다.
-   * 기준가 = 마감 시각 직전 봉의 종가. 15:30 과 16:00 은 5분·15분 봉 경계와 맞는다. */
-  async function loadCandles(x) {
-    const s = S[x.coin], now = Date.now(), closeT = lastClose(BASE[x.base], now);
-    const iv = now - closeT > 36 * 3600e3 ? ['15m', 15 * 60e3] : ['5m', 5 * 60e3];
-    const rows = await HL.candles(x.coin, iv[0], closeT - 4 * iv[1], now);
-    const before = rows.filter(k => k.t + iv[1] <= closeT).pop();
-    s.closeT = closeT;
-    s.base = before ? +before.c : null;
-    s.series = rows.filter(k => k.t >= closeT && k.t + iv[1] <= now).map(k => +k.c);
-    schedule(x.coin);
-  }
-  async function loadAllCandles() {
-    const my = gen, queue = [...ITEMS];
-    const worker = async () => {
-      while (queue.length && my === gen) {
-        const x = queue.shift();
-        try { await loadCandles(x); } catch (e) { /* 실패하면 24시간 전 대비로 남는다 */ }
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);   // 한꺼번에 몰아 보내지 않는다
-  }
+  const onCtx = (coin, c) => { ctx[coin] = c; Night.onCtx(coin, c); };
 
   async function start() {
     const my = ++gen;
-    loadFx();
-    let coins = [...new Set([...ITEMS.map(x => x.coin), ...Night.coins])];
-    try {
-      const all = await HL.ctxs();
+    const coins = [...new Set([...ITEMS.map(x => x.coin), ...Night.coins, FX_COIN, JPY_COIN])];
+    try {         // 첫 화면용으로 한 번 직접 받는다 (거래소별)
+      const all = Object.assign({}, ...await Promise.all([...new Set(coins.map(HL.dexOf))].map(d => HL.ctxs(d).catch(() => ({})))));
       if (my !== gen) return;
-      // 거래소에서 사라진 종목은 카드를 숨긴다
-      ITEMS.forEach(x => { const el = root.querySelector(`[data-coin="${x.coin}"]`); if (el) el.hidden = !all[x.coin]; });
-      coins = coins.filter(c => all[c]);
-      coins.forEach(c => { onCtx(c, all[c]); Night.onCtx(c, all[c]); });
-    } catch (e) { /* 스트림이 이어서 시도한다 */ }
+      if (Object.keys(all).length) ITEMS.forEach(x => { const el = card(x); if (el) el.hidden = !all[x.coin]; });   // 사라진 종목은 숨긴다
+      coins.forEach(c => all[c] && onCtx(c, all[c]));
+    } catch (e) {}
     if (my !== gen) return;
-    stream = HL.stream(coins, (c, x) => { onCtx(c, x); Night.onCtx(c, x); }, setState);
+    stream = HL.stream(coins, onCtx, setState);
     Night.start();
-    loadAllCandles();
-    timers.push(setInterval(loadAllCandles, 5 * 60e3));    // 미니 차트 보충, 기준 시각이 넘어가면 기준가도 교체
-    timers.push(setInterval(loadFx, 10 * 60e3));
+    tick();
+    timers.push(setInterval(tick, 1000));
+    timers.push(setInterval(loadAll, 5 * Util.MIN));
+    timers.push(setInterval(sparks, 10000));
   }
   function stop() {
-    gen++;
+    gen++; loadKey = '';
     if (stream) { stream.stop(); stream = null; }
     Night.stop();
     timers.forEach(clearInterval); timers = [];
   }
 
   App.register('live', {
-    mount(el) { root = el; build(); Night.mount(el.querySelector('#lvNight')); },
+    mount(el) {
+      root = el; build(); Night.mount(el.querySelector('#lvNight'));
+      window.addEventListener('resize', sparks);
+      App.onTheme(sparks);
+    },
     show() { if (!stream) start(); },
     hide() { stop(); },
   });
