@@ -31,8 +31,8 @@
     ] },
   ];
   const BASE = {
-    kr: { tz: 'Asia/Seoul',       h: 15, m: 30, label: '15:30 대비' },
-    us: { tz: 'America/New_York', h: 16, m: 0,  label: '미국 정규장 마감 대비' },
+    kr: { ...Util.KR_CLOSE, label: '15:30 대비' },
+    us: { ...Util.US_CLOSE, label: '미국 정규장 마감 대비' },
   };
   const ITEMS = GROUPS.flatMap(g => g.items);
   const byCoin = Object.fromEntries(ITEMS.map(x => [x.coin, x]));
@@ -41,23 +41,7 @@
 
   let root, stream = null, timers = [], fx = null, fxAt = '', dirty = new Set(), raf = 0, gen = 0;
 
-  // ── 시간: 어떤 시간대의 "가장 최근 평일 h:m" 을 UTC ms 로 (공휴일은 모른다) ──
-  function tzParts(ms, tz) {
-    return Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      .formatToParts(ms).map(p => [p.type, +p.value]));
-  }
-  function lastClose({ tz, h, m }, now = Date.now()) {
-    for (let d = 0; d < 8; d++) {
-      const p = tzParts(now - d * 864e5, tz);
-      const wall = Date.UTC(p.year, p.month - 1, p.day, h, m);          // 그 시간대의 벽시계 시각
-      const q = tzParts(wall, tz);
-      const off = Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute, q.second) - wall;
-      const t = wall - off, dow = new Date(wall).getUTCDay();
-      if (t <= now && dow >= 1 && dow <= 5) return t;
-    }
-    return now - 864e5;
-  }
+  const lastClose = Util.lastClose;
 
   // ── 표시 ──
   const n0 = v => Math.round(v).toLocaleString('ko-KR');
@@ -80,6 +64,7 @@
         <span id="lvFx">환율 불러오는 중</span>
         <span id="lvAt"></span>
       </div>
+      <div id="lvNight"></div>
       ${GROUPS.map(g => `<h2 class="lv-h">${g.title}<small>${[...new Set(g.items.map(x => BASE[x.base].label))].join(' · ')}</small></h2>
         <div class="lv-grid">${g.items.map(x => `
           <article class="lv-card" data-coin="${x.coin}">
@@ -193,17 +178,18 @@
   async function start() {
     const my = ++gen;
     loadFx();
-    let coins = ITEMS.map(x => x.coin);
+    let coins = [...new Set([...ITEMS.map(x => x.coin), ...Night.coins])];
     try {
       const all = await HL.ctxs();
       if (my !== gen) return;
       // 거래소에서 사라진 종목은 카드를 숨긴다
       ITEMS.forEach(x => { const el = root.querySelector(`[data-coin="${x.coin}"]`); if (el) el.hidden = !all[x.coin]; });
       coins = coins.filter(c => all[c]);
-      coins.forEach(c => onCtx(c, all[c]));
+      coins.forEach(c => { onCtx(c, all[c]); Night.onCtx(c, all[c]); });
     } catch (e) { /* 스트림이 이어서 시도한다 */ }
     if (my !== gen) return;
-    stream = HL.stream(coins, onCtx, setState);
+    stream = HL.stream(coins, (c, x) => { onCtx(c, x); Night.onCtx(c, x); }, setState);
+    Night.start();
     loadAllCandles();
     timers.push(setInterval(loadAllCandles, 5 * 60e3));    // 미니 차트 보충, 기준 시각이 넘어가면 기준가도 교체
     timers.push(setInterval(loadFx, 10 * 60e3));
@@ -211,11 +197,12 @@
   function stop() {
     gen++;
     if (stream) { stream.stop(); stream = null; }
+    Night.stop();
     timers.forEach(clearInterval); timers = [];
   }
 
   App.register('live', {
-    mount(el) { root = el; build(); },
+    mount(el) { root = el; build(); Night.mount(el.querySelector('#lvNight')); },
     show() { if (!stream) start(); },
     hide() { stop(); },
   });
