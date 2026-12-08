@@ -13,8 +13,8 @@
   --line: #e4e3f0;
   --accent: var(--iris-royal);
   --accent-soft: var(--iris-mist);
-  --up: #e5372e;      /* 상승·수익: 빨강 (한국식) */
-  --down: #2563eb;    /* 하락·손실: 파랑 */
+  --up: #f04452;      /* 상승·수익: 빨강 (한국식) */
+  --down: #3182f6;    /* 하락·손실: 파랑 */
   --hero-a: #1b2540;  /* 곤색 */
   --hero-b: var(--iris-midnight);
   --hero-eyebrow: #b6afff;
@@ -33,8 +33,8 @@
   --muted: #9c9bb8;
   --line: #2a2944;
   --accent: var(--iris-light);
-  --up: #ff6b61;
-  --down: #6ea0ff;
+  --up: #f25563;
+  --down: #4c8ff7;
   --hero-a: #151c33;
   --hero-b: #2b2560;
   --shadow: 0 1px 3px rgba(0, 0, 0, .45);

@@ -55,11 +55,12 @@
 .sc-chg { font-size: 21px; font-weight: 700; color: var(--muted); }
 .sc-chg.up { color: var(--up); }
 .sc-chg.down { color: var(--down); }
-.sc-wk { font-size: 13px; color: var(--muted); }
+.sc-wk { font-size: 21px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.sc-px .sc-wk b { font-size: inherit; font-weight: 700; letter-spacing: 0; }
 .sc-tag { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--bg); font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .sc-tag.live { color: #0ca678; }
 .sc-tag.live::before { content: "● "; }
-.sc-box { position: relative; height: 380px; }
+.sc-box { position: relative; height: 376px; margin: 0 -18px; }   /* 그래프는 카드 폭을 끝까지 쓴다 */
 .sc-box canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 .sc-ov { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; }
 
@@ -85,7 +86,7 @@
   .lv-px { font-size: 21px; }
   .lv-box b { font-size: 19px; }
   .lv-info { font-size: 12px; }
-  .sc-box { height: 300px; }
+  .sc-box { height: 292px; }
   .sc-px b { font-size: 22px; }
-  .sc-chg { font-size: 16px; }
+  .sc-chg, .sc-wk { font-size: 16px; }
 }

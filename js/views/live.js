@@ -1,8 +1,9 @@
-/* 야간선물 탭: 종목 카드 + (night.js 의) 차트.
+/* 야간선물·주간선물 탭: 종목 카드 + (night.js 의) 차트. 두 탭은 구간 규칙(Util.SESS)만 다르다.
+ * 아래 설명은 야간 기준이고, 주간은 구간이 거래일 08:00~18:00, 장마감 기준이 15:30 이다.
  *
  * 화면이 바뀌는 규칙
  *   구간      평일 18:00 ~ 다음 날 08:00. 구간 안에서는 실시간, 밖에서는 구간 마지막 값(07:59)으로 멈춘다.
- *   현재가    호가 중간가(없으면 마크가격). 1초마다 화면에 반영.
+ *   현재가    호가 중간가(없으면 마크가격). 2초마다 화면에 반영.
  *   기준가    국내 종목 = 구간 시작 전 마지막 정규장 마감(15:30) 시점 가격
  *             그 밖    = 직전 야간 구간 마감(05:59 봉 종가). 월요일 밤이면 토요일 05:59.
  *   장마감 대비  06:00(한국 야간선물 종료)이 지나면, 그 시점 가격 대비 등락을 따로 보여 준다.
@@ -10,7 +11,9 @@
  *   환율      구간 안: Hyperliquid 의 원/달러 오라클. 구간 밖: 구간 중 마지막으로 본 값 → 없으면 그날 기준환율.
  * 기준가·장마감 기준·멈춤 값·미니 차트는 종목마다 봉 요청 한 번으로 같이 얻는다 (호출 한도 절약).
  */
-(() => {
+function makeLive(viewId, sess) {
+  const charts = makeCharts(sess);
+  (window.MN = window.MN || {})[sess.id] = charts;
   const ITEMS = [
     { id: 'skhx', grid: 'asia', name: 'SK하이닉스', sub: '000660', coin: 'xyz:SKHX', unit: 'krw', base: 'kr', logo: 'SK', color: '#e3001b' },
     { id: 'smsn', grid: 'asia', name: '삼성전자', sub: '005930', coin: 'xyz:SMSN', unit: 'krw', base: 'kr', logo: 'S', color: '#1428a0' },
@@ -60,21 +63,21 @@
     root.innerHTML = `<div class="lv-panel">
       <div class="lv-top">
         <div class="lv-box">원/달러 환율 <b id="lvFx">—</b><small id="lvFxNote"></small></div>
-        <div class="lv-box" title="야간선물 추정치 × 코스피 환산비율">예상 코스피 <b id="lvEk">—</b><span id="lvEkc"></span></div>
-        <div class="lv-info"><b>장마감 대비</b>는 한국 야간선물 종료 시각 <b>06:00</b> 기준입니다</div>
+        <div class="lv-box" title="선물 추정치 × 코스피 환산비율">${sess.ekLabel} <b id="lvEk">—</b><span id="lvEkc"></span></div>
+        <div class="lv-info">${sess.info}</div>
       </div>
-      <h2 class="lv-h">아시아 주요종목<small>정규장 마감(15:30) 가격 대비 · 원</small>
+      <h2 class="lv-h">아시아 주요종목<small>${sess.asiaSub}</small>
         <span class="lv-state" id="lvState"><i></i><b>연결 중</b></span></h2>
       <div class="lv-grid">${cards('asia')}</div>
-      <h2 class="lv-h">해외 주요종목<small>직전 야간 마감(05:59) 대비 · 달러</small></h2>
+      <h2 class="lv-h">해외 주요종목<small>${sess.overSub}</small></h2>
       <div class="lv-grid">${cards('over')}</div>
       <div id="lvNight"></div>
-      <h2 class="lv-h">미국 빅테크<small>직전 야간 마감(05:59) 대비 · 달러</small></h2>
+      <h2 class="lv-h">미국 빅테크<small>${sess.overSub}</small></h2>
       <div class="lv-grid">${cards('big')}</div>
       <div class="lv-disc">
         <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
         <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격이고, 등락률 기준도 같은 거래소의 기준 시각 가격이라 국내 종가와 다를 수 있습니다.</p>
-        <p>표시 구간은 평일 18:00부터 다음 날 07:59까지이며, 그 밖의 시간에는 마지막 값으로 멈춰 있습니다.</p>
+        <p>표시 구간은 ${sess.range}이며, 그 밖의 시간에는 마지막 값으로 멈춰 있습니다.</p>
       </div></div>`;
   }
 
@@ -110,7 +113,7 @@
     el.classList.toggle('is-up', dir === 'up'); el.classList.toggle('is-down', dir === 'down');
 
     const wk = f('wk');
-    if (s.wk && now >= win.kEnd) {
+    if (s.wk && now >= win.start + sess.wkOff) {
       const r = (s.usd / s.wk - 1) * 100, t = r > 0.005 ? 'up' : r < -0.005 ? 'down' : '';
       wk.innerHTML = `장마감 대비 <b class="${t}">${r > 0 ? '+' : ''}${r.toFixed(2)}%</b>`;
     } else if (wk.firstChild) wk.textContent = '';
@@ -140,16 +143,16 @@
     const L = pts[pts.length - 1];
     c.fillStyle = !s.base || L[1] >= s.base ? up : dn; c.beginPath(); c.arc(X(L[0]), Y(L[1]), 2.8, 0, 7); c.fill();
   }
-  const sparks = () => { if (!root) return; const now = Date.now(), w = Util.nightWin(now); ITEMS.forEach(x => spark(x, w, now)); };
+  const sparks = () => { if (!root || !stream) return; const now = Date.now(), w = sess.win(now); ITEMS.forEach(x => spark(x, w, now)); };
 
   // ── 환율 ──
   async function updateFx(win) {
     const k = ctx[FX_COIN], hl = k && +(k.oraclePx || k.markPx);
     const j = ctx[JPY_COIN], jp = j && +(j.midPx || j.markPx); if (jp > 50) jpy = jp;
-    let saved = null; try { saved = JSON.parse(localStorage.getItem('mn-fx-night')); } catch (e) {}
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('mn-fx-' + sess.id)); } catch (e) {}
     if (win.live && hl > 500) {
       fx = hl; fxNote = '';
-      try { localStorage.setItem('mn-fx-night', JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
+      try { localStorage.setItem('mn-fx-' + sess.id, JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
     } else if (!win.live && saved && saved.end === win.end) { fx = saved.v; fxNote = '마감'; }
     else if (!fxBusy && (!fx || (!win.live && fxNote !== '마감'))) {
       fxBusy = true;
@@ -169,7 +172,7 @@
   }
 
   function paintEk() {
-    const k = Night.kospi(), el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'); if (!k) return;
+    const k = charts.kospi(), el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'); if (!k) return;
     const c = k.v - k.v / (1 + k.r);
     el.textContent = n2(k.v);
     ce.className = c > 0 ? 'up' : c < 0 ? 'down' : '';
@@ -179,18 +182,18 @@
   // ── 봉: 종목마다 한 번 요청으로 기준가·06:00 값·멈춤 값·미니 차트를 얻는다 ──
   async function loadCoin(x, win) {
     const s = S[x.id], now = Date.now();
-    const baseT = x.base === 'kr' ? Util.lastKrClose(win.start) : Util.prevNightClose(win.start);
+    const baseT = x.base === 'kr' ? Util.lastKrClose(win.start) : sess.prevClose(win.start);
     const to = Math.min(now, win.end), iv = to - baseT > 40 * Util.H ? ['15m', M15] : ['5m', M5];
     const rows = await HL.candles(x.coin, iv[0], baseT - 3 * iv[1], to);
     const closeAt = T => { const r = rows.filter(k => k.t + iv[1] <= T).pop(); return r ? +r.c : null; };
     s.baseT = baseT;
     s.base = closeAt(baseT);
-    s.wk = now >= win.kEnd ? closeAt(win.kEnd) : null;
+    s.wk = now >= win.start + sess.wkOff ? closeAt(win.start + sess.wkOff) : null;
     s.frozen = now >= win.end ? closeAt(win.end) : null;
     s.pts = rows.filter(k => k.t >= win.start && k.t + iv[1] <= to).map(k => [k.t + iv[1], +k.c]);   // 끝난 봉만. 진행 중인 구간은 현재가 점이 맡는다
   }
   async function loadAll() {
-    const my = gen, win = Util.nightWin();
+    const my = gen, win = sess.win();
     loadKey = win.start + ':' + win.live;
     let queue = [...ITEMS], failed = [];
     const worker = async () => {
@@ -204,7 +207,7 @@
   }
 
   function tick() {
-    const now = Date.now(), win = Util.nightWin(now);
+    const now = Date.now(), win = sess.win(now);
     if (win.start + ':' + win.live !== loadKey) loadAll();        // 18:00·08:00 을 넘어가면 기준을 다시 잡는다
     updateFx(win);
     ITEMS.forEach(x => paint(x, win, now));
@@ -215,11 +218,11 @@
     el.dataset.st = st;
     el.querySelector('b').textContent = { connecting: '연결 중', live: '실시간', polling: '5초 간격 갱신' }[st];
   }
-  const onCtx = (coin, c) => { ctx[coin] = c; Night.onCtx(coin, c); };
+  const onCtx = (coin, c) => { ctx[coin] = c; charts.onCtx(coin, c); };
 
   async function start() {
     const my = ++gen;
-    const coins = [...new Set([...ITEMS.map(x => x.coin), ...Night.coins, FX_COIN, JPY_COIN])];
+    const coins = [...new Set([...ITEMS.map(x => x.coin), ...charts.coins, FX_COIN, JPY_COIN])];
     try {         // 첫 화면용으로 한 번 직접 받는다 (거래소별)
       const all = Object.assign({}, ...await Promise.all([...new Set(coins.map(HL.dexOf))].map(d => HL.ctxs(d).catch(() => ({})))));
       if (my !== gen) return;
@@ -228,26 +231,28 @@
     } catch (e) {}
     if (my !== gen) return;
     stream = HL.stream(coins, onCtx, setState);
-    Night.start();
+    charts.start();
     tick();
-    timers.push(setInterval(tick, 1000));
+    timers.push(setInterval(tick, 2000));          // 화면 갱신 2초
     timers.push(setInterval(loadAll, 5 * Util.MIN));
     timers.push(setInterval(sparks, 10000));
   }
   function stop() {
     gen++; loadKey = '';
     if (stream) { stream.stop(); stream = null; }
-    Night.stop();
+    charts.stop();
     timers.forEach(clearInterval); timers = [];
   }
 
-  App.register('live', {
+  App.register(viewId, {
     mount(el) {
-      root = el; build(); Night.mount(el.querySelector('#lvNight'));
+      root = el; build(); charts.mount(el.querySelector('#lvNight'));
       window.addEventListener('resize', sparks);
       App.onTheme(sparks);
     },
     show() { if (!stream) start(); },
     hide() { stop(); },
   });
-})();
+}
+makeLive('live', Util.SESS.night);
+makeLive('day', Util.SESS.day);

@@ -1,4 +1,4 @@
-/* 야간 구간 차트 (캔버스, 외부 라이브러리 없음)
+/* 야간·주간 구간 차트 (캔버스, 외부 라이브러리 없음)
  *
  *   const c = SessionChart(host, { name, sub });
  *   c.set({ start, end, points: [[t, 값], ...], base, baseLabel, live, marks: [{ t, label, color, right }] });
@@ -52,8 +52,7 @@ function SessionChart(host, { name, sub = '' }) {
     for (const [, p] of pts) { if (p < lo) lo = p; if (p > hi) hi = p; }
     if (base != null) { lo = Math.min(lo, base); hi = Math.max(hi, base); }
     if (!isFinite(lo)) return;
-    const minSpan = hi * 0.005;
-    if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+    if (hi - lo < 4) { const m = (hi + lo) / 2; lo = m - 2; hi = m + 2; }
     const pv = (hi - lo) * 0.08; lo -= pv; hi += pv;
     const Y = p => y1 - (p - lo) / (hi - lo) * (y1 - y0);
 

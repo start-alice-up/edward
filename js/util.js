@@ -2,7 +2,7 @@
 const Util = (() => {
   const KST = 9 * 3600e3, H = 3600e3, DAY = 864e5, MIN = 60e3;
   // 한국거래소 휴장일(평일만). 직접 관리하는 목록이라 해가 바뀌면 채워야 한다.
-  const KHOL = ['2026-12-25', '2026-12-31', '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01'];
+  const KHOL = ['2026-12-25', '2026-12-31', '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01', '2027-03-03'];
 
   const kd = ms => new Date(ms + KST);                      // getUTC* 로 한국 시각을 읽는다
   const kDate = ms => kd(ms).toISOString().slice(0, 10);    // 한국 날짜 'YYYY-MM-DD'
@@ -15,11 +15,17 @@ const Util = (() => {
     if (kd(now).getUTCHours() < 18) d -= DAY;
     while ([0, 6].includes(kd(d).getUTCDay())) d -= DAY;
     const start = d + 18 * H, end = start + 14 * H;
-    return { start, end, kEnd: start + 12 * H, live: now >= start && now < end };
+    return { start, end, live: now >= start && now < end };
   }
-  // 직전 야간 구간의 마감(06:00). 월요일 밤이면 토요일 06:00.
-  function prevNightClose(start) {
-    let d = start - 12 * H;
+  /* 주간 구간: 거래일 08:00 ~ 18:00. 08:00 전·주말·휴장일이면 직전 거래일 구간을 돌려준다. */
+  function dayWin(now = Date.now()) {
+    let t = kMidnight(now) + 8 * H;
+    if (t > now) t -= DAY;
+    for (let i = 0; i < 15; i++, t -= DAY) { const w = kd(t).getUTCDay(); if (w >= 1 && w <= 5 && !KHOL.includes(kDate(t))) break; }
+    return { start: t, end: t + 10 * H, live: now >= t && now < t + 10 * H };
+  }
+  // 미국장이 끝난 아침 06:00. 일·월 아침은 장이 없었으니 토요일 06:00 으로.
+  function usCloseMorning(d) {
     while ([0, 1].includes(kd(d).getUTCDay())) d -= DAY;
     return d;
   }
@@ -49,5 +55,35 @@ const Util = (() => {
   const md = ms => { const k = kd(ms); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
   const mdw = ms => `${md(ms)}(${'일월화수목금토'[kd(ms).getUTCDay()]})`;
 
-  return { H, DAY, MIN, kd, kDate, nightWin, prevNightClose, lastKrClose, usOpenAt, hm, md, mdw };
+  /* 화면 두 개(야간선물·주간선물)의 구간 규칙. 나머지 코드는 이 표만 보고 움직인다.
+   *   win        지금 보여 줄 구간
+   *   prevClose  해외 종목·미국 지수의 기준 시각 (직전 미국장 마감 아침 06:00)
+   *   wkOff      '장마감 대비' 기준 시각 (구간 시작부터)
+   *   kEndOff    코스피200 선물 마감선 */
+  const G = '#0ca678', O = '#f08c00', P = '#7048e8';
+  const SESS = {
+    night: {
+      id: 'night', win: nightWin, prevClose: s => usCloseMorning(s - 12 * H), wkOff: 12 * H, kEndOff: 12 * H,
+      kTitle: '코스피200 야간선물', kBase: '주간 종가 기준', ekLabel: '예상 코스피', opens: '18:00', range: '평일 18:00부터 다음 날 07:59까지',
+      info: '<b>장마감 대비</b>는 한국 야간선물 종료 시각 <b>06:00</b> 기준입니다',
+      asiaSub: '정규장 마감(15:30) 가격 대비 · 원', overSub: '직전 야간 마감(05:59) 대비 · 달러',
+      marks(w) {
+        const uo = usOpenAt(w.start), m = [{ t: w.start + 12 * H, label: '한국 야간선물 종료', color: O }];
+        if (uo) m.unshift({ t: uo, label: '미국 정규장 시작', color: G }), m.push({ t: uo + 7.5 * H, label: '미국선물 종료', color: P, right: true });
+        return { k: m, us: m };
+      },
+    },
+    day: {
+      id: 'day', win: dayWin, prevClose: s => usCloseMorning(s - 2 * H), wkOff: 7.5 * H, kEndOff: 7.75 * H,
+      kTitle: '코스피200 주간선물', kBase: '전일 종가 기준', ekLabel: '코스피', opens: '08:00', range: '거래일 08:00부터 17:59까지',
+      info: '<b>장마감 대비</b>는 <b>15:30</b> 기준입니다 (주간선물 <b>15:45</b>)',
+      asiaSub: '전일 정규장 마감(15:30) 가격 대비 · 원', overSub: '오늘 새벽 미국장 마감(05:59) 대비 · 달러',
+      marks(w) {
+        const a = [{ t: w.start + 45 * MIN, label: '주간선물 개장', color: G }, { t: w.start + H, label: '국내 정규장 시작', color: P, right: true }];
+        return { k: [...a, { t: w.start + 7.75 * H, label: '주간선물 마감', color: O }], us: [...a, { t: w.start + 7.5 * H, label: '국내 정규장 마감', color: O }] };
+      },
+    },
+  };
+
+  return { H, DAY, MIN, SESS, kd, kDate, nightWin, dayWin, lastKrClose, usOpenAt, hm, md, mdw };
 })();

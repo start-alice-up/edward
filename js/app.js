@@ -11,7 +11,7 @@
 const App = (() => {
   // 탭 순서·이름·설명은 여기만 고치면 된다. short 는 모바일용 짧은 이름.
   const VIEWS = [
-    { id: 'day',  name: '주간선물',          short: '주간선물', desc: '정규장 시간의 선물·주요 종목 흐름', badge: 'NEW' },
+    { id: 'day',  name: '주간선물',          short: '주간선물', desc: '장중 해외 시세로 추정한 주간선물과 주요 종목 흐름', badge: 'NEW' },
     { id: 'live', name: '야간선물',          short: '야간선물', desc: '밤사이 해외 시세로 추정한 야간선물과 주요 종목 흐름' },
     { id: 'main', name: '증시 주요일정',     short: '주요일정', desc: '경제지표, 실적, 상장 등 이달의 증시 일정' },
     { id: 'flow', name: '증시 자금추이',     short: '자금추이', desc: '예탁금, 신용잔고 등 증시 주변 자금 흐름' },
