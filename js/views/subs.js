@@ -17,7 +17,13 @@
   const dartUrl = no => `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${no}`;
   const ymd = s => s && s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : s;
   // 이름 맞추기: 스팩은 DART에 '기업인수목적'으로 올라온다
-  const norm = n => String(n || '').replace(/\(주\)|㈜|주식회사|\s/g, '').replace(/기업인수목적(주식회사)?/, '스팩').replace(/제(\d+)호/, '$1호').toLowerCase();
+  const ALIAS = [[/비엔케이/g, 'bnk'], [/케이비/g, 'kb'], [/엔에이치/g, 'nh'], [/아이엠/g, 'im'], [/에스케이/g, 'sk'], [/디비/g, 'db'], [/에이치비/g, 'hb'], [/케이티비/g, 'ktb'], [/유진/g, '유진']];
+  const norm = n => {
+    let s = String(n || '').replace(/\(주\)|㈜|주식회사|\(구\..*?\)|\s/g, '').toLowerCase();
+    s = s.replace(/제?(\d+)호기업인수목적/, '스팩$1호').replace(/기업인수목적(\d+)호/, '스팩$1호');
+    ALIAS.forEach(([re, to]) => { s = s.replace(re, to); });
+    return s;
+  };
 
   let SB = [], MK = [], mi = 0, sel = null, root, timer, meta = {};
   const $ = s => root.querySelector(s);
@@ -40,8 +46,10 @@
       const o = get(x.name); o.src.add('dart'); o.dart = x;
       if (o.s && (o.s !== x.s || o.e !== x.e)) o.moved = { from: [o.s, o.e], by: 'DART 증권신고서' };
       o.s = x.s; o.e = x.e;                                      // 청약일은 공시가 기준
-      if (x.fixed && x.price) o.p = won(x.price);
-      if (x.lead && x.lead.length) o.lead = x.lead.join(', ');
+      if (!o.n || /기업인수목적/.test(o.n)) o.n = x.name;
+      if (!o.p && x.fixed && x.price) o.p = won(x.price);          // 확정가는 38·원본이 우선
+      if (!o.band && x.price) o.band = won(x.price) + ' (신고서 예정가)';
+      if (!o.lead && x.lead && x.lead.length) o.lead = x.lead.join(', ');
     });
     SB = [...by.values()].filter(x => x.s && x.e).sort((a, b) => a.s.localeCompare(b.s) || a.n.localeCompare(b.n));
     SB.forEach((x, i) => { x.c = i; });
@@ -107,7 +115,7 @@
       ['주관사', esc(x.lead || '-')],
     ];
     if (D) {
-      if (D.shares) kv.push(['공모주식', `${won(D.shares)}주${D.total ? ` · ${eok(D.total)}${D.fixed ? '' : ' (예정가 기준)'}` : ''}`]);
+      if (D.shares) kv.push(['공모주식', `${won(D.shares)}주${D.total ? ` · ${eok(D.total)}${D.fixed ? '' : ' (신고서 예정가 기준)'}` : ''}`]);
       if (D.alloc) kv.push(['배정공고', fmt(D.alloc)]);
       if (D.pay) kv.push(['납입·환불', fmt(D.pay)]);
     }
@@ -118,7 +126,7 @@
     const tc = tag === '청약 중' || tag === '청약 마감일' ? 'now' : tag === '청약 종료' ? 'end' : '';
     const fix = D && D.reports ? D.reports.filter(r => /정정|발행조건확정/.test(r.nm)).length : 0;
     const links = D
-      ? `<div class="sblinks"><a href="${dartUrl(D.rcept_no)}" target="_blank" rel="noopener noreferrer">증권신고서 원문 ↗</a><span>${fmt(ymd(D.filed))} 제출${fix ? ` · 정정 ${fix}회` : ''}${D.fixed ? ' · 발행조건 확정' : ''}</span></div>`
+      ? `<div class="sblinks"><a href="${dartUrl(D.rcept_no)}" target="_blank" rel="noopener noreferrer">증권신고서 원문 ↗</a><span>${fmt(ymd(D.filed))} 제출${fix ? ` · 정정 ${fix}회` : ''}${D.cond_fixed || D.fixed ? ' · 발행조건 확정' : ''}</span></div>`
       : `<div class="sblinks"><a href="https://dart.fss.or.kr/dsab007/main.do?autoSearch=Y&option=corp&textCrpNm=${encodeURIComponent(x.n.replace(/스팩/, '기업인수목적'))}" target="_blank" rel="noopener noreferrer">DART 공시 검색 ↗</a></div>`;
     const src = [x.src.has('dart') && '<i class="d">DART</i>', x.src.has('i38') && '<i>38</i>', x.src.has('najuda') && '<i>원본</i>'].filter(Boolean).join('');
     return `<div class="sbc"><div class="nm"><i style="background:${fg}"></i>${esc(x.n)} <span class="sbt ${tc}">${tag}</span><span class="sbsrc">${src}</span></div>

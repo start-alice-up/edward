@@ -350,7 +350,9 @@ def dart():
         pay, asg = _dates(gen[-1].get('pymd'), days[0].year), _dates(gen[-1].get('asand'), days[0].year)
         subs.append({
             'name': c['name'], 'corp_code': code, 's': days[0].isoformat(), 'e': days[-1].isoformat(),
-            'price': num(stock.get('slprc')), 'fixed': any('발행조건확정' in r['report_nm'] for r in c['reports']),
+            # estkRs 는 처음 낸 신고서의 예정가(밴드 하단)를 주는 경우가 많다. 확정가로 쓰지 않는다
+            'price': num(stock.get('slprc')), 'fixed': any('발행조건확정' in r['report_nm'] and r['rcept_no'] == rno for r in c['reports']),
+            'cond_fixed': any('발행조건확정' in r['report_nm'] for r in c['reports']),
             'shares': num(stock.get('stkcnt')), 'total': num(stock.get('slta')), 'method': stock.get('slmthn') or '',
             'lead': lead, 'pay': pay[0].isoformat() if pay else '', 'alloc': asg[0].isoformat() if asg else '',
             'rcept_no': rno, 'filed': c['reports'][0]['rcept_dt'], 'updated': last['rcept_dt'],
