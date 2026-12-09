@@ -51,6 +51,11 @@
       if (!o.band && x.price) o.band = won(x.price) + ' (신고서 예정가)';
       if (!o.lead && x.lead && x.lead.length) o.lead = x.lead.join(', ');
     });
+    (OWN && OWN.items || []).forEach(x => {
+      const m = x.src === 'i38' && x.t.match(/^(.+?) 신규 상장/); if (!m) return;
+      const k = norm(m[1]); if (by.has(k)) by.get(k).list = x.d;
+    });
+    Object.entries(D.IPO || {}).forEach(([n, o]) => { const k = norm(n); if (by.has(k) && !by.get(k).list && o.date) by.get(k).list = o.date; });
     SB = [...by.values()].filter(x => x.s && x.e).sort((a, b) => a.s.localeCompare(b.s) || a.n.localeCompare(b.n));
     SB.forEach((x, i) => { x.c = i; });
     // 달: 가장 이른 청약 달부터 가장 늦은 달까지 (이번 달 포함)
@@ -79,7 +84,8 @@
       days.forEach((d, i) => {
         const k = ks[i], cls = (i === 0 ? 'sun' : i === 6 ? 'sat' : '') + (d.getMonth() !== m - 1 ? ' out' : '');
         cells += `<div class="sbg ${cls} ${k === sel ? 'sel' : ''}" data-k="${k}" style="left:calc(100%*${i}/7)"></div>`;
-        nums += `<div class="sbd ${cls}" style="grid-column:${i + 1}">${k === T ? `<span class="td">${d.getDate()}</span>` : d.getDate()}</div>`;
+        const lst = SB.filter(x => x.list === k);
+        nums += `<div class="sbd ${cls}" style="grid-column:${i + 1}">${k === T ? `<span class="td">${d.getDate()}</span>` : d.getDate()}${lst.length ? `<span class="sblist" title="${esc(lst.map(x => x.n).join(', '))} 상장">상장 ${lst.length > 1 ? lst.length : esc(lst[0].n)}</span>` : ''}</div>`;
       });
       const ev = SB.filter(x => x.s <= we && x.e >= ws).sort((a, b) => a.s.localeCompare(b.s) || b.e.localeCompare(a.e));
       const lanes = [];
@@ -87,7 +93,8 @@
         const a = Math.max(0, ks.findIndex(k => k >= x.s)), b = ks.filter(k => k <= x.e).length - 1;
         let L = lanes.findIndex(e => e < a); if (L < 0) { L = lanes.length; lanes.push(-1); } lanes[L] = b;
         const [bg, fg] = col(x);
-        bars += `<div class="sbb ${x.s < ws ? 'cl' : ''} ${x.e > we ? 'cr' : ''}" data-c="${x.c}" title="${esc(x.n)} · ${fmt(x.s)} ~ ${fmt(x.e)}" style="grid-column:${a + 1}/${b + 2};grid-row:${L + 2};background:${bg};color:${fg};border-color:${fg}33">${esc(x.n)}<small>${x.p ? x.p + '원' : esc(x.band)}</small></div>`;
+        const st = stOf(x, T), sc = st === '청약 종료' ? 'end' : st === '청약 예정' ? '' : 'now';
+        bars += `<div class="sbb ${sc} ${x.s < ws ? 'cl' : ''} ${x.e > we ? 'cr' : ''}" data-c="${x.c}" title="${esc(x.n)} · ${st} · ${fmt(x.s)} ~ ${fmt(x.e)}" style="grid-column:${a + 1}/${b + 2};grid-row:${L + 2};background:${bg};color:${fg};border-color:${sc === 'now' ? fg : fg + '33'}">${sc === 'now' ? `<i class="live" style="background:${fg}"></i>` : ''}${esc(x.n)}${st === '청약 마감일' ? '<em>오늘 마감</em>' : ''}<small>${x.p ? x.p + '원' : esc(x.band)}</small></div>`;
       });
       html += `<div class="sbw">${cells}${nums}${bars}</div>`;
     }
@@ -112,6 +119,7 @@
       ['청약', `${fmt(x.s)} ~ ${fmt(x.e)}${x.moved ? `<div class="moved">원본 일정 ${fmt(x.moved.from[0])} ~ ${fmt(x.moved.from[1])}과 다름 · ${x.moved.by} 기준</div>` : ''}`],
       ['공모가', price],
       ['경쟁률', x.comp ? '일반 ' + esc(x.comp) : '청약 후 공개'],
+      ...(x.list ? [['상장일', fmt(x.list)]] : []),
       ['주관사', esc(x.lead || '-')],
     ];
     if (D) {
@@ -156,7 +164,7 @@
         <div class="sbcal">
           <div class="sbhead">
             <div class="mpick"><button class="sq" data-a="prev" type="button" aria-label="이전 달">&lsaquo;</button><span class="msel sb-label">…</span><button class="sq" data-a="next" type="button" aria-label="다음 달">&rsaquo;</button></div>
-            <div class="sbleg"><span><i></i>청약 기간</span></div>
+            <div class="sbleg"><span><i class="now"></i>청약 중</span><span><i></i>청약 예정</span><span><i class="end"></i>청약 종료</span><span><b class="sblist">상장</b>상장일</span></div>
           </div>
           <div class="sbdow">${[...DOW].map(x => `<div>${x}</div>`).join('')}</div>
           <div class="sb-weeks"></div>

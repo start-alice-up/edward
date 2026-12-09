@@ -178,6 +178,7 @@ const makeCal = VIEW => {
   ];
   let popDay = null;
   function openPop(d, anchor) {
+    if (VIEW === 'lock') { const P = $('.daypop'); P.innerHTML = lockPopHtml(d); return placePop(P, d, anchor); }
     const day = byDay[d], dow = DOW[(FIRST_DOW + d - 1) % 7];
     const items = day ? day.items.map((x, ix) => ({ ...x, ix })).filter(x => pass(x) && !isLock(x.t)) : [];
     const left = new Set(items);
@@ -198,6 +199,9 @@ const makeCal = VIEW => {
     const P = $('.daypop');
     P.innerHTML = `<div class="ph"><b>${MONTH}월 ${d}일 (${dow})</b><span>${items.length}건</span><button class="px" type="button" aria-label="닫기">×</button></div>
       <div class="pbody">${notice}${groups.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('') || '<div class="pempty">해당 조건의 일정이 없어요.</div>'}</div>`;
+    placePop(P, d, anchor);
+  }
+  function placePop(P, d, anchor) {
     P.hidden = false;
     popDay = d;
     // 칸 위에 겹쳐 띄우되 달력 밖으로 나가지 않게
@@ -227,9 +231,22 @@ const makeCal = VIEW => {
     const n = x => parseInt(String(x.sh).replace(/,/g, '')) || 0;
     return a.sort((x, y) => ((x.kind !== '보호예수') - (y.kind !== '보호예수')) || n(y) - n(x));
   }
+  // 상장주식의 20% 이상이거나 1,000만주 이상이면 '대량' 표시 (주가에 부담이 될 만한 물량)
+  const shN = x => parseInt(String(x.sh).replace(/,/g, '')) || 0;
+  const isBig = x => x.pct >= 20 || shN(x) >= 1e7;
+  function lockPopHtml(d) {
+    const L = lockList(d), dow = DOW[(FIRST_DOW + d - 1) % 7];
+    const G = [['lk', '🔒 보호예수 해제', L.filter(x => x.kind === '보호예수')], ['hw', '🏦 기관 의무확약 해제', L.filter(x => x.kind !== '보호예수')]].filter(g => g[2].length);
+    const tot = L.reduce((a, x) => a + shN(x), 0);
+    const row = x => `<div class="prow lprow ${isBig(x) ? 'big' : ''}"><div class="pr static"><span class="ptm">${manTxt(x.sh)}</span><span class="ptx"><b>${esc(x.name)}</b>${isBig(x) ? '<em class="pbig">대량</em>' : ''}${x.ver ? '<em class="pver" title="예탁결제원 보도자료와 일치">✓</em>' : ''}</span><span class="pkind">${x.kind === '보호예수' ? (x.pct ? `상장주식의 ${x.pct}%` : '') : esc(x.kind.replace('기관확약 ', '확약 '))}</span></div></div>`;
+    return `<div class="ph"><b>${MONTH}월 ${d}일 (${dow}) 보호예수 해제</b><span>${L.length}종목 · 합계 ${manTxt(tot)}</span><button class="px" type="button" aria-label="닫기">×</button></div>
+      <div class="pbody">${G.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('')}</div>`;
+  }
+
   function lockCell(d, dow) {
     const L = lockList(d), hl = HOL[hkey(d)] || [];
-    const lm = L.map(x => `<div class="lk ${x.kind !== '보호예수' ? 'hw' : ''}" title="${esc(x.name)} ${x.sh}주"><span class="ln">${esc(x.name)}${x.kind !== '보호예수' ? `<em class="lkk">${x.kind.replace('기관확약 ', '확약')}</em>` : ''}</span><span class="lp">${manTxt(x.sh)}</span></div>`).join('');
+    const lm = L.slice(0, CELL_MAX).map(x => `<div class="lk ${x.kind !== '보호예수' ? 'hw' : ''} ${isBig(x) ? 'big' : ''}" title="${esc(x.name)} ${x.sh}주"><span class="ln">${esc(x.name)}${x.kind !== '보호예수' ? `<em class="lkk">${x.kind.replace('기관확약 ', '확약')}</em>` : ''}</span><span class="lp">${manTxt(x.sh)}</span></div>`).join('') +
+      (L.length > CELL_MAX ? `<button class="more" type="button" data-more="${d}" title="이날 해제 ${L.length}건 모두 보기">+${L.length - CELL_MAX}건</button>` : '');
     const cls = ['cell', hl.some(x => x[0] === 'kr') && 'off', dow === 0 && 'sun', dow === 6 && 'sat', isToday(d) && 'today', d === sel && 'sel'].filter(Boolean).join(' ');
     const hb = hbHtml(hl);
     return `<div class="${cls}" data-d="${d}"><div class="num"><span>${d}${HNAME[hkey(d)] ? `<em class="hname">${HNAME[hkey(d)]}</em>` : ''}</span><span>${L.length ? `<span class="lcnt">🔓${L.length}</span>` : ''}</span></div><div class="mini lkmini">${lm}</div>${hb ? `<div class="hbs">${hb}</div>` : ''}<div class="mob">${L.length ? `<span class="mlk">🔓${L.length}</span>` : ''}</div></div>`;

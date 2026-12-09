@@ -84,3 +84,20 @@ body[data-view="subs"] .wrap { max-width: 1440px; }
 }
 .sbkv .moved { margin-top: 2px; font-size: 11.5px; color: #b45309; }
 :root[data-theme="dark"] .sbkv .moved { color: #f0b35a; }
+
+/* 청약 상태가 한눈에: 진행 중은 테두리·점, 끝난 청약은 흐리게, 상장일 표시 */
+.sbb.now { border-width: 1.5px; box-shadow: 0 1px 3px rgba(16, 24, 40, .15); }
+.sbb.end { opacity: .45; }
+.sbb .live { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; animation: sbPulse 1.6s ease-in-out infinite; }
+@keyframes sbPulse { 50% { opacity: .3; } }
+.sbb em { font-style: normal; font-size: 10px; font-weight: 800; margin-left: 5px; padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, .7); }
+.sblist { display: inline-block; margin-left: 5px; font-size: 10px; font-weight: 800; color: #b42318; background: #fee4e2; border-radius: 4px; padding: 0 4px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: 1px; }
+.sbd { display: flex; align-items: center; }
+.sbleg { gap: 10px; }
+.sbleg i.now { background: #9fc2f5; outline: 1.5px solid #1e40af; }
+.sbleg i.end { opacity: .45; }
+.sbleg .sblist { margin: 0 2px 0 0; }
+:root[data-theme="dark"] .sblist { color: #fda29b; background: #55160c; }
+:root[data-theme="dark"] .sbb em { background: rgba(0, 0, 0, .15); }
+@media (max-width: 600px) { .sblist { max-width: 34px; margin-left: 2px; } .sbb .live { display: none; } .sbb em { display: none; } .sbleg { flex-wrap: wrap; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .sbb .live { animation: none; } }
