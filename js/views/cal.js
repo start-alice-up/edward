@@ -1,0 +1,320 @@
+/* 증시 주요일정: 한 달 달력 + 고른 날의 일정 목록, 주간(날짜별 카드) 보기.
+ * 분류·정렬·표시 규칙은 원본(나주다 증시노트)의 달력 스크립트를 그대로 옮겼다.
+ * 데이터는 js/najuda.js (원본 DATA.months) 에서 받는다.
+ */
+(() => {
+  // ── 원본 규칙 ──
+  // 재공시 기한 일정은 한국 시가총액 상위 100 종목(2026-11-20 기준)만
+  const TOP100 = new Set(["삼성전자", "SK하이닉스", "SK스퀘어", "LG에너지솔루션", "삼성바이오로직스", "삼성전기", "KB금융", "현대차", "셀트리온", "삼성생명", "삼성물산", "신한지주", "기아", "하나금융지주", "SK", "삼성SDI", "한화에어로스페이스", "현대모비스", "두산에너빌리티", "HD현대중공업", "NAVER", "우리금융지주", "삼성화재", "메리츠금융지주", "LG전자", "HMM", "POSCO홀딩스", "KT&G", "한국전력", "LS ELECTRIC", "삼성에스디에스", "SK이노베이션", "한진칼", "HD한국조선해양", "고려아연", "효성중공업", "현대글로비스", "기업은행", "SK텔레콤", "한미반도체", "LG화학", "HD현대일렉트릭", "포스코퓨처엠", "카카오", "LG", "삼성중공업", "한화오션", "알테오젠", "삼성E&A", "대한항공", "KT", "S-Oil", "DB손해보험", "미래에셋증권", "카카오뱅크", "한국항공우주", "삼양식품", "크래프톤", "HD현대", "에코프로", "한화시스템", "에코프로비엠", "에이피알", "삼성에피스홀딩스", "NH투자증권", "현대건설", "포스코인터내셔널", "아모레퍼시픽", "HD현대마린솔루션", "하이브", "현대오토에버", "레인보우로보틱스", "LIG디펜스앤에어로스페이스", "코웨이", "한국타이어앤테크놀로지", "두산", "GS", "LG씨엔에스", "한국금융지주", "SK바이오팜", "주성엔지니어링", "현대로템", "LG유플러스", "LG이노텍", "가온전선", "삼성증권", "유한양행", "한미약품", "LS", "이수페타시스", "키움증권", "두산밥캣", "JB금융지주", "삼성카드", "오리온", "맥쿼리인프라", "카카오페이", "한화솔루션", "대우건설", "에스원"]);
+  // 인구동향·관광통계 일정은 숨김
+  const keepEv = t => !/인구동향|관광통계/.test(t) && (!/재공시/.test(t) || t.split(',')[0].split(/[·ㆍ]/).some(p => TOP100.has(p.trim())));
+
+  // 휴장·조기폐장·배당 (원본 스크립트에 손으로 적혀 있는 표)
+  const HOL = {
+    '2026-11-11': [['us2', '美 채권휴장', '미국 채권시장 재향군인의 날 휴장 (주식시장은 정상거래)']],
+    '2026-11-19': [['kr2', '국내 10시 개장', '수능일 — 정규장 10:00~16:30 (1시간 순연)']],
+    '2026-11-26': [['us', '美 휴장', '미국 증시 추수감사절(Thanksgiving Day) 휴장']],
+    '2026-11-27': [['us2', '美 조기폐장', '미국 증시 추수감사절 다음날 조기폐장 (현지 13:00 마감)']],
+    '2026-12-24': [['us2', '美 조기폐장', '미국 증시 크리스마스 이브 조기폐장 (현지 13:00 마감)']],
+    '2026-12-25': [['kr', '국내 휴장', '성탄절 공휴일 — 국내 증시 휴장'], ['us', '美 휴장', '미국 증시 크리스마스 휴장']],
+    '2026-12-28': [['div', '💰 배당 매수 마감', '12월 결산법인 배당 받으려면 오늘까지 매수 (T+2 → 30일 결제, 배당기준일 31일) · 거래소 공식 공지 전 예상, 기준일을 바꾼 기업은 별도']],
+    '2026-12-29': [['div', '💰 배당락일', '12월 결산법인 배당락일 — 오늘부터 매수하면 올해 배당 못 받음 (거래소 공식 공지 전 예상)']],
+    '2026-12-30': [['kr2', '국내 폐장일', '2026년 마지막 거래일 (31일 연말 휴장)']],
+    '2026-12-31': [['kr', '국내 휴장', '연말 휴장일 — 국내 증시 휴장']],
+    '2027-01-01': [['kr', '국내 휴장', '신정 공휴일 — 국내 증시 휴장'], ['us', '美 휴장', "미국 증시 신정(New Year's Day) 휴장"]],
+    '2027-01-04': [['kr2', '국내 개장일', '2027년 첫 거래일 — 개장식으로 통상 10시 개장 (거래소 공지 전)']],
+    '2027-01-18': [['us', '美 휴장', '미국 증시 마틴 루터 킹 데이 휴장']],
+    '2027-02-08': [['kr', '국내 휴장', '설 연휴 — 국내 증시 휴장']],
+    '2027-02-09': [['kr', '국내 휴장', '설날 대체공휴일 — 국내 증시 휴장']],
+    '2027-02-15': [['us', '美 휴장', "미국 증시 대통령의 날(Presidents' Day) 휴장"]],
+    '2027-03-01': [['kr', '국내 휴장', '삼일절 — 국내 증시 휴장']],
+    '2027-03-26': [['us', '美 휴장', '미국 증시 성금요일(Good Friday) 휴장']],
+  };
+  const HNAME = { '2026-12-25': '크리스마스', '2027-01-01': '신정', '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴', '2027-02-09': '대체공휴일', '2027-03-01': '삼일절' };
+
+  const isLock = t => /보호예수 해제/.test(t);
+  const isIpo = t => /신규 상장|공모청약|상장\(|수요예측|보호예수|스팩/.test(t);
+  const KEYRE = /엔비디아|NVIDIA|애플(?!리)|Apple|마이크로소프트|Microsoft|구글|Google|알파벳|마이크론|Micron|샌디스크|SanDisk|AMD|인텔(?!리)|Intel(?!li)|블룸에너지|Bloom Energy|TSMC|ASML|브로드컴|Broadcom|코히런트|Coherent|루멘텀|Lumentum|코닝|Corning|FOMC|나스닥.{0,4}상장|CPI|PPI|소비자물가지수|생산자물가지수|MSCI|고용보고서|동시만기|오라클|Oracle|쿼드러플|금통위|GDP 속보치|(?<![A-Za-z])CES(?![A-Za-z])|삼성전자.{0,6}잠정실적|앤트로픽|Anthropic|PCE|매치법|MATCH Act/i;
+  const FOREIGN = /^\s*(대만|독일|유로존|중국|中|일본|日|영국|프랑스|호주|캐나다|인도|홍콩)\s*\)?/;
+  const JPRATE = /(日|일본|BOJ).*(금리결정|기준금리)/;
+  const isKey = t => /수능.*개장/.test(t) || JPRATE.test(t) || (KEYRE.test(t) && !FOREIGN.test(t));
+  const isEarn = t => /실적발표/.test(t);
+  const isGlobal = t => /^(美|中|日|유로존|독일|영국|프랑스|대만|호주|캐나다|일본|중국|미국)|현지시간/.test(t);
+
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const DOW = '일월화수목금토';
+
+  // 국기 (원본과 같은 SVG)
+  const FLAG_US = '<svg class="flag" viewBox="0 0 19 10" width="17" height="9" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><g fill="#b22234"><rect y="0" width="19" height=".77"/><rect y="1.54" width="19" height=".77"/><rect y="3.08" width="19" height=".77"/><rect y="4.62" width="19" height=".77"/><rect y="6.15" width="19" height=".77"/><rect y="7.69" width="19" height=".77"/><rect y="9.23" width="19" height=".77"/></g><rect width="7.6" height="5.38" fill="#3c3b6e"/><g fill="#fff"><circle cx="1.3" cy="1.1" r=".35"/><circle cx="3.1" cy="1.1" r=".35"/><circle cx="4.9" cy="1.1" r=".35"/><circle cx="6.5" cy="1.1" r=".35"/><circle cx="2.2" cy="2.3" r=".35"/><circle cx="4" cy="2.3" r=".35"/><circle cx="5.8" cy="2.3" r=".35"/><circle cx="1.3" cy="3.5" r=".35"/><circle cx="3.1" cy="3.5" r=".35"/><circle cx="4.9" cy="3.5" r=".35"/><circle cx="6.5" cy="3.5" r=".35"/><circle cx="2.2" cy="4.6" r=".35"/><circle cx="4" cy="4.6" r=".35"/><circle cx="5.8" cy="4.6" r=".35"/></g><rect width="19" height="10" fill="none" stroke="rgba(0,0,0,.18)" stroke-width=".5"/></svg>';
+  const FLAG_JP = '<svg class="flag" viewBox="0 0 15 10" width="14" height="9" aria-hidden="true"><rect width="15" height="10" fill="#fff"/><circle cx="7.5" cy="5" r="3" fill="#bc002d"/><rect width="15" height="10" fill="none" stroke="rgba(0,0,0,.22)" stroke-width=".5"/></svg>';
+  const FLAG_CN = '<svg class="flag" viewBox="0 0 15 10" width="14" height="9" aria-hidden="true"><rect width="15" height="10" fill="#de2910"/><g fill="#ffde00"><polygon points="2.5,0.9 2.97,2.35 4.5,2.35 3.26,3.25 3.73,4.7 2.5,3.8 1.27,4.7 1.74,3.25 0.5,2.35 2.03,2.35"/><circle cx="5" cy="1" r=".45"/><circle cx="6" cy="2" r=".45"/><circle cx="6" cy="3.4" r=".45"/><circle cx="5" cy="4.4" r=".45"/></g></svg>';
+  const FLAG_EU = '<svg class="flag" viewBox="0 0 15 10" width="14" height="9" aria-hidden="true"><rect width="15" height="10" fill="#003399"/><g fill="#ffcc00"><circle cx="7.50" cy="2.00" r=".42"/><circle cx="9.00" cy="2.40" r=".42"/><circle cx="10.10" cy="3.50" r=".42"/><circle cx="10.50" cy="5.00" r=".42"/><circle cx="10.10" cy="6.50" r=".42"/><circle cx="9.00" cy="7.60" r=".42"/><circle cx="7.50" cy="8.00" r=".42"/><circle cx="6.00" cy="7.60" r=".42"/><circle cx="4.90" cy="6.50" r=".42"/><circle cx="4.50" cy="5.00" r=".42"/><circle cx="4.90" cy="3.50" r=".42"/><circle cx="6.00" cy="2.40" r=".42"/></g></svg>';
+  const CTY = { '美': [FLAG_US, '미국'], '日': [FLAG_JP, '일본'], '中': [FLAG_CN, '중국'], '유로존': [FLAG_EU, '유로존'] };
+  // 맨 앞 '美)'·'日)'·'中)'·'유로존)' 을 국기 + 나라 이름으로
+  function ttl(s) {
+    const e = esc(s), m = e.match(/^(美|日|中|유로존)\)\s*/), c = m && CTY[m[1]];
+    return c ? `<span class="cty">${c[0]}${c[1]}</span> ` + e.slice(m[0].length) : e;
+  }
+  const sinSvg = sz => `<svg class="sin" width="${sz}" height="${sz}" viewBox="0 0 15 15" aria-label="신규상장"><circle cx="7.5" cy="7.5" r="7.5" fill="#1f9d47"/><text x="7.5" y="10.9" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">신</text></svg>`;
+
+  // 주간 보기 도우미: 제목의 "(D일 HH:MM)" 이 한국 시각
+  const wTime = (t, d) => { const m = t.match(/\((\d+)일 (\d{1,2}:\d{2})/); return m ? { tm: m[2], nx: +m[1] !== d } : null; };
+  const wClean = t => t.replace(/\s*\(\d+일 \d{1,2}:\d{2}\)/, '').replace(/\(\d+일 \d{1,2}:\d{2},\s*/, '(').trim();
+  const wSub = c => { const l = (c || '').split('\n').map(x => x.replace(/^-\s*/, '').trim()).filter(x => x && !/^출처/.test(x)); return l.length ? l[0] : ''; };
+
+  // ── 상태 ──
+  let DATA = null, MKEYS = [], cur, YEAR, MONTH, FIRST_DOW, LAST, byDay = {};
+  let filter = 'all', query = '', sel = null;
+  let WMODE = 'm';
+  try { if (localStorage.getItem('mn-cal-wmode') === 'w') WMODE = 'w'; } catch (e) {}
+  let root, $ = s => root.querySelector(s);
+  let today, todayKey;
+
+  const ipoKey = t => { const m = t.match(/^(.+?) 신규 상장/); return m && DATA.IPO && DATA.IPO[m[1]] ? m[1] : null; };
+  const hkey = d => `${cur}-${String(d).padStart(2, '0')}`;
+  const isToday = d => cur === todayKey && d === today.d;
+  function kstToday() {
+    const k = Util.kd(Date.now());
+    return { y: k.getUTCFullYear(), m: k.getUTCMonth() + 1, d: k.getUTCDate() };
+  }
+  const setToday = () => { today = kstToday(); todayKey = `${today.y}-${String(today.m).padStart(2, '0')}`; };
+
+  function pass(it) {
+    if (filter === 'hi' && !it.h) return false;
+    if (filter === 'key' && !isKey(it.t)) return false;
+    if (filter === 'ipo' && !isIpo(it.t)) return false;
+    if (filter === 'earn' && !isEarn(it.t)) return false;
+    if (filter === 'global' && !isGlobal(it.t)) return false;
+    if (query && !(it.t + it.c).toLowerCase().includes(query)) return false;
+    return true;
+  }
+
+  function loadMonth(k) {
+    cur = k; [YEAR, MONTH] = k.split('-').map(Number);
+    FIRST_DOW = new Date(Date.UTC(YEAR, MONTH - 1, 1)).getUTCDay();
+    LAST = new Date(Date.UTC(YEAR, MONTH, 0)).getUTCDate();
+    byDay = {};
+    const M = DATA.months[k];
+    M.D.forEach(([label, items]) => {
+      byDay[parseInt(label)] = { label, items: items.filter(([t]) => keepEv(t)).map(([t, h, ci]) => ({ t, h: !!h, c: M.C[ci] || '' })) };
+    });
+    $('.mlabel').textContent = `${YEAR}.${String(MONTH).padStart(2, '0')}`;
+    $('.msel select').value = k;
+    $('[data-a=prev]').disabled = MKEYS.indexOf(k) === 0;
+    $('[data-a=next]').disabled = MKEYS.indexOf(k) === MKEYS.length - 1;
+  }
+
+  const hbHtml = hl => hl.map(x => `<span class="hb ${x[0]}" title="${esc(x[2])}">${esc(x[1])}</span>`).join('');
+
+  function renderGrid() {
+    let h = '';
+    for (let i = 0; i < FIRST_DOW; i++) h += '<div class="cell empty"></div>';
+    for (let d = 1; d <= LAST; d++) {
+      const dow = (FIRST_DOW + d - 1) % 7, day = byDay[d];
+      const items = day ? day.items.filter(x => pass(x) && !isLock(x.t)) : [];   // 보호예수 해제는 보호예수 탭에서만
+      const ipos = items.filter(x => ipoKey(x.t));
+      const keys = items.filter(x => !ipoKey(x.t) && isKey(x.t));
+      const his = items.filter(x => !ipoKey(x.t) && !isKey(x.t) && x.h);
+      let mini = ipos.map(x => `<div class="i">${sinSvg(15)}<span class="it">${esc(x.t.replace(' 신규 상장', ''))} 상장</span></div>`).join('');
+      mini += keys.map(x => `<div class="k" title="${esc(x.t)}">🔥 ${ttl(x.t)}</div>`).join('');
+      mini += his.map(x => `<div class="h" title="${esc(x.t)}">${ttl(x.t)}</div>`).join('');
+      const more = items.length - ipos.length - keys.length - his.length;
+      if (more > 0) mini += `<div class="more">+${more}건</div>`;
+      const hl = HOL[hkey(d)] || [], krOff = hl.some(x => x[0] === 'kr'), hb = hbHtml(hl);
+      const cls = ['cell', krOff && 'off', dow === 0 && 'sun', dow === 6 && 'sat', isToday(d) && 'today', d === sel && 'sel', keys.length && 'haskey'].filter(Boolean).join(' ');
+      const mob = ipos.map(() => sinSvg(13)).join('') + (keys.length ? `<span class="mk">🔥${keys.length > 1 ? keys.length : ''}</span>` : '') +
+        (his.length ? `<span class="mh">${his.length}</span>` : '') +
+        hl.map(x => `<span class="mhol ${x[0]}">${esc(x[1].replace('국내 ', '').replace('💰 ', '').replace('배당 매수 마감', '배당매수'))}</span>`).join('');
+      h += `<div class="${cls}" data-d="${d}"><div class="num"><span>${d}${HNAME[hkey(d)] ? `<em class="hname">${HNAME[hkey(d)]}</em>` : ''}</span><span>${keys.length ? `<span class="kcnt">🔥${keys.length}</span>` : ''}</span></div><div class="mini">${mini}</div>${hb ? `<div class="hbs">${hb}</div>` : ''}<div class="mob">${mob}</div></div>`;
+    }
+    const tail = (7 - (FIRST_DOW + LAST) % 7) % 7;
+    for (let i = 0; i < tail; i++) h += '<div class="cell empty"></div>';
+    $('.grid').innerHTML = h;
+  }
+
+  function renderList() {
+    const day = byDay[sel], dow = DOW[(FIRST_DOW + sel - 1) % 7];
+    const items = day ? day.items.filter(x => pass(x) && !isLock(x.t)) : [];
+    $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow})<small>${items.length}건</small>`;
+    const L = $('.list');
+    const notice = (HOL[hkey(sel)] || []).map(x => `<div class="hnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
+    if (!items.length) { L.innerHTML = notice + '<div class="empty-msg">해당 조건의 일정이 없어요.</div>'; return; }
+    const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || b.h - a.h);
+    L.innerHTML = notice + sorted.map(it => {
+      const k = ipoKey(it.t);
+      const tag = k ? '<span class="tag ipo">신규상장</span>' : isEarn(it.t) ? '<span class="tag d">실적</span>' : isIpo(it.t) ? '<span class="tag d">공모·상장</span>' : isGlobal(it.t) ? '<span class="tag d">해외</span>' : '';
+      if (k) {
+        const o = DATA.IPO[k];
+        const warn = o.note ? `<div class="warn">공모가 ${esc(o.note)}</div>` : '';
+        const ceo = o.ceo ? `<div class="ceo"><span class="cl">대표</span><b>${esc(o.ceo)}</b>${o.home ? `<a href="https://${esc(o.home.replace(/^https?:\/\//, ''))}" target="_blank" rel="noopener">홈페이지 ↗</a>` : ''}</div>` : '';
+        const boss = o.ceo ? o.ceo.replace(/\s*\(.*\)/, '') : '';
+        const photo = o.ceo ? `<a class="photo" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(k + ' ' + boss.split(',')[0] + ' 대표')}" target="_blank" rel="noopener">📷 ${esc(boss)} 대표 사진 구글에서 보기 ↗</a>` : '';
+        return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}<pre>${esc(o.text)}</pre>${photo}</div></div>`;
+      }
+      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span><b>${ttl(it.t)}</b></div><div class="c">${esc(it.c)}</div></div>`;
+      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}<b>${ttl(it.t)}</b></div><div class="c">${esc(it.c)}</div></div>`;
+    }).join('');
+  }
+
+  // 한국시간 기준 날짜로 옮기기: 미국 날짜 칸에 있던 일정도 "(D일 HH:MM)" 의 한국 날짜 칸으로
+  function wMap() {
+    const m = {}, ok = x => pass(x) && !isLock(x.t), put = (d, it) => (m[d] = m[d] || []).push(it);
+    for (const k in byDay) {
+      const d = +k;
+      byDay[k].items.forEach(it => {
+        if (!ok(it)) return;
+        const t = it.t.match(/\((\d+)일 \d{1,2}:\d{2}/);
+        if (!t) { put(d, it); return; }
+        if (+t[1] >= d) put(+t[1], it);
+      });
+    }
+    const pk = MKEYS[MKEYS.indexOf(cur) - 1];
+    if (pk && DATA.months[pk]) {
+      const P = DATA.months[pk];
+      P.D.forEach(([label, items]) => {
+        const d = parseInt(label);
+        items.forEach(([t, h, ci]) => {
+          if (!keepEv(t)) return;
+          const it = { t, h: !!h, c: P.C[ci] || '' };
+          if (!ok(it)) return;
+          const mm = t.match(/\((\d+)일 \d{1,2}:\d{2}/);
+          if (mm && +mm[1] < d) put(+mm[1], it);
+        });
+      });
+    }
+    return m;
+  }
+
+  function renderWeek() {
+    if (WMODE !== 'w') return;
+    const WM = wMap(), dot = t => ipoKey(t) || isIpo(t) ? 'ipo' : isEarn(t) ? 'earn' : isGlobal(t) ? 'us' : 'kr';
+    const stars = it => { const n = isKey(it.t) ? 3 : it.h ? 2 : 1; return '<i>' + '★'.repeat(n) + '</i>' + '★'.repeat(3 - n); };
+    let h = '', wk = -1;
+    for (let d = 1; d <= LAST; d++) {
+      const dow = (FIRST_DOW + d - 1) % 7, w = Math.floor((FIRST_DOW + d - 1) / 7);
+      const items = WM[d] || [], hl = HOL[hkey(d)] || [];
+      if (!items.length && !hl.length && (dow === 0 || dow === 6)) continue;
+      if (w !== wk) { wk = w; const s = Math.max(1, d - dow); h += `<div class="wk-h">${MONTH}월 ${w + 1}주차 · ${MONTH}/${s} ~ ${MONTH}/${Math.min(LAST, d - dow + 6)}</div>`; }
+      const key = it => { const t = wTime(it.t, d); return t ? (t.nx ? '2' : '1') + t.tm.padStart(5, '0') : '0'; };
+      const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || key(a).localeCompare(key(b)) || b.h - a.h);
+      const rows = sorted.map(it => {
+        const tm = wTime(it.t, d), k = ipoKey(it.t), sub = k ? '' : wSub(it.c);
+        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}<b>${ttl(wClean(it.t))}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span><span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}</div></div>`;
+      }).join('');
+      const hb = hbHtml(hl);
+      h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">해당 조건의 일정이 없어요.</div>'}</div></div>`;
+    }
+    $('.wlist').innerHTML = h || '<div class="wempty">해당 조건의 일정이 없어요.</div>';
+  }
+
+  function wScroll() {
+    if (WMODE !== 'w') return;
+    const t = $('.wlist .wday.today') || $(`.wlist .wday[data-d="${sel}"]`);
+    if (t && t.getBoundingClientRect().top > innerHeight * 0.5) t.scrollIntoView({ block: 'start' });
+  }
+
+  function render() { renderGrid(); renderList(); renderWeek(); }
+  function select(d) { sel = d; render(); }
+  function goMonth(k, day) { loadMonth(k); select(day || (cur === todayKey ? today.d : 1)); }
+
+  function setWMode(m) {
+    WMODE = m;
+    try { localStorage.setItem('mn-cal-wmode', m); } catch (e) {}
+    $('.cv').classList.toggle('wmode', m === 'w');
+    root.querySelectorAll('.vmode button').forEach(b => b.classList.toggle('on', b.dataset.vm === m));
+    renderWeek();
+  }
+
+  function useData(d) {
+    const first = !DATA;
+    DATA = d;
+    MKEYS = Object.keys(DATA.months).sort();
+    $('.msel select').innerHTML = MKEYS.map(k => `<option value="${k}">${k.replace('-', '.')}</option>`).join('');
+    setToday();
+    if (first || !MKEYS.includes(cur)) goMonth(MKEYS.includes(todayKey) ? todayKey : MKEYS[0]);
+    else { const s = sel; loadMonth(cur); select(Math.min(s, LAST)); }
+    const t = Najuda.meta.t ? new Date(Najuda.meta.t) : null;
+    $('.cv-src').textContent = Najuda.meta.src === 'snapshot' ? '저장된 스냅샷 데이터' : t ? `데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 받음` : '';
+  }
+
+  function mount(el) {
+    root = el;
+    el.innerHTML = `<div class="cv">
+      <div class="cv-tools">
+        <input class="cv-q" type="search" placeholder="종목·키워드 검색 (예: 실적, CPI, 엔비디아)" aria-label="일정 검색">
+        <button class="chip on" data-f="all" type="button">전체</button>
+        <button class="chip keychip" data-f="key" type="button">🔥 핵심</button>
+        <button class="chip" data-f="hi" type="button">주요일정</button>
+        <button class="chip" data-f="ipo" type="button">상장·공모</button>
+        <button class="chip" data-f="earn" type="button">실적</button>
+        <button class="chip" data-f="global" type="button">해외</button>
+        <span class="cv-src"></span>
+      </div>
+      <div class="cv-main">
+        <section class="cv-cal">
+          <div class="calhead">
+            <div class="mpick">
+              <button class="sq" data-a="prev" type="button" aria-label="이전 달">&lsaquo;</button>
+              <label class="msel"><span class="mlabel">…</span><span class="caret">▾</span><select aria-label="월 선택"></select></label>
+              <button class="sq" data-a="next" type="button" aria-label="다음 달">&rsaquo;</button>
+            </div>
+            <div class="vmode"><button data-vm="m" type="button">월간</button><button data-vm="w" type="button">주간</button></div>
+          </div>
+          <div class="dow">${[...DOW].map(x => `<div>${x}</div>`).join('')}</div>
+          <div class="grid"></div>
+          <div class="wlist"></div>
+        </section>
+        <aside class="side"><h2 class="dayTitle">불러오는 중…</h2><div class="list"></div></aside>
+      </div>
+    </div>`;
+
+    $('.cv-tools').addEventListener('click', e => {
+      const c = e.target.closest('.chip'); if (!c) return;
+      root.querySelectorAll('.cv-tools .chip').forEach(x => x.classList.toggle('on', x === c));
+      filter = c.dataset.f; if (DATA) render();
+    });
+    $('.cv-q').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); if (DATA) render(); });
+    $('[data-a=prev]').onclick = () => { const i = MKEYS.indexOf(cur); if (i > 0) goMonth(MKEYS[i - 1]); };
+    $('[data-a=next]').onclick = () => { const i = MKEYS.indexOf(cur); if (i < MKEYS.length - 1) goMonth(MKEYS[i + 1]); };
+    $('.msel select').onchange = e => goMonth(e.target.value);
+    root.querySelectorAll('.vmode button').forEach(b => b.onclick = () => { setWMode(b.dataset.vm); if (b.dataset.vm === 'w') requestAnimationFrame(wScroll); });
+    $('.grid').addEventListener('click', e => {
+      const c = e.target.closest('.cell[data-d]'); if (!c) return;
+      select(+c.dataset.d);
+      if (innerWidth <= 600) $('.side').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('.list').addEventListener('click', async e => {
+      const b = e.target.closest('[data-copy]');
+      if (b) {
+        e.stopPropagation();
+        try { await navigator.clipboard.writeText(DATA.IPO[b.dataset.copy].text); b.textContent = '복사됨 ✓'; }
+        catch (_) { const r = document.createRange(); r.selectNodeContents(b.closest('.item').querySelector('pre')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = '선택됨 · Ctrl+C'; }
+        setTimeout(() => b.textContent = '복사', 1500);
+        return;
+      }
+      const t = e.target.closest('.item .t'); if (t) t.parentElement.classList.toggle('open');
+    });
+    $('.wlist').addEventListener('click', e => { const r = e.target.closest('.wrow'); if (r) r.classList.toggle('open'); });
+    setWMode(WMODE);
+    Najuda.load().then(useData).catch(err => { $('.dayTitle').textContent = '일정을 불러오지 못했어요'; console.error(err); });
+  }
+
+  let timer = null;
+  function show() {
+    // 날짜가 바뀌었으면 오늘로, 데이터가 1시간 넘었으면 다시 받기
+    const tick = () => {
+      if (!DATA) return;
+      const was = cur === todayKey && sel === today.d, prev = todayKey + today.d;
+      setToday();
+      if (prev !== todayKey + today.d && was && MKEYS.includes(todayKey)) goMonth(todayKey, today.d);
+      Najuda.load().then(d => { if (d !== DATA) useData(d); });
+    };
+    tick();
+    timer = setInterval(tick, 60000);
+  }
+  function hide() { clearInterval(timer); timer = null; }
+
+  App.register('main', { mount, show, hide });
+  window.MN = window.MN || {};
+  window.MN.cal = { get data() { return DATA; }, byDay: () => byDay, pass, isKey, ipoKey };
+})();

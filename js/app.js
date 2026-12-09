@@ -13,7 +13,7 @@ const App = (() => {
   const VIEWS = [
     { id: 'day',  name: '주간선물',          short: '주간선물', desc: '장중 해외 시세로 추정한 주간선물과 주요 종목 흐름', badge: 'NEW' },
     { id: 'live', name: '야간선물',          short: '야간선물', desc: '밤사이 해외 시세로 추정한 야간선물과 주요 종목 흐름' },
-    { id: 'main', name: '증시 주요일정',     short: '주요일정', desc: '경제지표, 실적, 상장 등 이달의 증시 일정' },
+    { id: 'main', name: '증시 주요일정',     short: '주요일정', desc: '국내·해외 경제지표, 실적 발표, 신규상장과 보호예수 해제 일정을 한 달 달력으로 정리했습니다.' },
     { id: 'flow', name: '증시 자금추이',     short: '자금추이', desc: '예탁금, 신용잔고 등 증시 주변 자금 흐름' },
     { id: 'adr',  name: '공포·탐욕 / ADR',   short: '공포·탐욕', desc: '시장 심리와 등락 비율' },
     { id: 'lock', name: '보호예수 해제',     short: '보호예수', desc: '보호예수 해제 예정 물량' },

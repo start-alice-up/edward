@@ -1,0 +1,48 @@
+/* 일정·보호예수·공모·자금추이 등 정적 데이터.
+ * 원본 사이트(najudastocknote.com)가 페이지 안에 넣어 두는 `const DATA={...};` 한 줄을 그대로 받아 쓴다.
+ * 원본이 데이터를 고치면 여기도 따라 바뀐다. 순서:
+ *   1) localStorage 캐시가 1시간 안이면 그것
+ *   2) 원본 페이지를 받아 DATA 줄만 잘라 JSON 으로 읽음 (원본은 CORS 를 열어 둠)
+ *   3) 실패하면 오래된 캐시, 그것도 없으면 data/najuda.json 스냅샷
+ */
+const Najuda = (() => {
+  const SRC = 'https://najudastocknote.com/';
+  const KEY = 'mn-najuda';
+  const TTL = 60 * 60 * 1000;
+  let mem = null, pending = null;
+
+  const readCache = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
+  const writeCache = (data, src) => { try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), src, data })); } catch (e) {} };
+
+  async function fromSite() {
+    const html = await (await fetch(SRC, { cache: 'no-store' })).text();
+    const i = html.indexOf('const DATA=');
+    if (i < 0) throw new Error('DATA 없음');
+    const j = html.indexOf('};\n', i);
+    const data = JSON.parse(html.slice(i + 11, j + 1));
+    if (!data.months) throw new Error('months 없음');
+    return data;
+  }
+
+  // force: 캐시 무시하고 다시 받기
+  function load(force) {
+    if (pending) return pending;
+    const c = readCache();
+    if (!force && mem && c && Date.now() - c.t < TTL) return Promise.resolve(mem);
+    if (!force && c && Date.now() - c.t < TTL) { mem = c.data; meta.t = c.t; meta.src = c.src; return Promise.resolve(mem); }
+    pending = fromSite()
+      .then(d => { writeCache(d, 'site'); meta.t = Date.now(); meta.src = 'site'; return d; })
+      .catch(async e => {
+        console.warn('[najuda] 원본 데이터를 못 받음, 대체 사용:', e.message);
+        if (c) { meta.t = c.t; meta.src = c.src + '(오래됨)'; return c.data; }
+        const d = await (await fetch('data/najuda.json')).json();
+        meta.t = 0; meta.src = 'snapshot';
+        return d;
+      })
+      .then(d => { mem = d; pending = null; return d; });
+    return pending;
+  }
+
+  const meta = { t: 0, src: '' };
+  return { load, meta, get data() { return mem; } };
+})();
