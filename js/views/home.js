@@ -16,9 +16,34 @@ App.register('home', (() => {
     { coin: 'BTC', name: '비트코인', sub: 'BTC', unit: 'usd' },
     { coin: 'xyz:KRW', name: '원/달러', sub: 'USD/KRW', unit: 'fx' },
   ];
+  /* 주요 지표 (네이버증권 '지표' 탭의 주요 항목 중 실시간으로 받을 수 있는 것)
+   *   fx    환율: Hyperliquid 원/달러 오라클 × 유로·엔 선물. 원/달러는 봉 기록이 없어 24시간 전 값과 비교
+   *   rate  미 국채 수익률 선물(para 거래소). 변화는 %p
+   *   px    원자재 근월물 선물. 미국장 마감(06:00) 대비
+   * 달러인덱스·VIX 는 거래가 없어 값이 멈춰 있고, 한국 국채·위안화는 실시간 출처가 없어 넣지 않았다. */
+  const IND = [
+    ['환율', [
+      { id: 'usd', name: '원/달러', u: '원', k: 'fx', v: g => g('xyz:KRW') },
+      { id: 'eur', name: '원/유로', u: '원', k: 'fx', v: g => g('xyz:KRW') * g('xyz:EUR') },
+      { id: 'jpy', name: '원/100엔', u: '원', k: 'fx', v: g => g('xyz:KRW') / g('xyz:JPY') * 100 },
+    ]],
+    ['금리', [
+      { id: 'us10', name: '미 국채 10년', u: '%', k: 'rate', coin: 'para:10Y', d: 3 },
+      { id: 'us2', name: '미 국채 2년', u: '%', k: 'rate', coin: 'para:2Y', d: 3 },
+      { id: 'sprd', name: '장단기 금리차', u: '10년−2년 %p', k: 'rate', d: 3, v: g => g('para:10Y') - g('para:2Y'), deps: ['para:10Y', 'para:2Y'] },
+    ]],
+    ['원자재', [
+      { id: 'wti', name: 'WTI', u: '$/배럴', k: 'px', coin: 'xyz:CL' },
+      { id: 'brent', name: '브렌트유', u: '$/배럴', k: 'px', coin: 'xyz:BRENTOIL' },
+      { id: 'gold', name: '국제 금', u: '$/온스', k: 'px', coin: 'xyz:GOLD' },
+      { id: 'silver', name: '국제 은', u: '$/온스', k: 'px', coin: 'xyz:SILVER' },
+      { id: 'copper', name: '구리', u: '$/파운드', k: 'px', coin: 'xyz:COPPER', d: 3 },
+      { id: 'gas', name: '천연가스', u: '$/MMBtu', k: 'px', coin: 'xyz:NATGAS', d: 3 },
+    ]],
+  ];
   const ICON = { day: '☀️', live: '🌙', main: '🗓️', flow: '💰', adr: '🌡️', lock: '🔓', subs: '📝', val: '⚖️', note: '📓', exp: '🚢' };
   const DOW = '일월화수목금토';
-  let el, timer = 0, D = null, OWN = null;
+  let el, timer = 0, itimer = 0, D = null, OWN = null;
   const $ = s => el.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const n2 = (v, d = 2) => v.toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -35,6 +60,11 @@ App.register('home', (() => {
         <section class="card hm-card hm-quotes">
           <header class="hm-h"><h2>주요 시세</h2><small id="hmQSub">해외 거래소 가격</small><a class="hm-more" data-go="live" id="hmLiveGo">자세히 ›</a></header>
           <div class="hm-q" id="hmQ">${QUOTES.map(q => `<div class="hm-qi" data-c="${q.coin}"><span class="hm-qn">${q.name}</span><b class="hm-qv">—</b><span class="hm-qp"></span></div>`).join('')}</div>
+        </section>
+        <section class="card hm-card hm-quotes">
+          <header class="hm-h"><h2>주요 지표</h2><small id="hmISub">해외 거래소 실시간 · 5초마다</small></header>
+          <div class="hm-ind" id="hmInd">${IND.map(([g, rows]) => `<div class="hm-ig"><h3>${g}</h3>${rows.map(r => `<div class="hm-ir" data-i="${r.id}"><span class="hm-in">${r.name}${r.u ? `<small>${r.u}</small>` : ''}</span><b class="hm-iv">—</b><span class="hm-ip"></span></div>`).join('')}</div>`).join('')}</div>
+          <p class="hm-note">환율은 24시간 전, 금리·원자재는 미국장 마감(06:00) 대비 · 금리는 %p 변화 · 원자재는 근월물 선물 기준이라 네이버 등과 소수점 차이가 날 수 있습니다</p>
         </section>
         <section class="card hm-card">
           <header class="hm-h"><h2>오늘 일정</h2><small id="hmEvN"></small><a class="hm-more" data-go="main">달력 ›</a></header>
@@ -150,6 +180,33 @@ App.register('home', (() => {
     }));
   }
 
+  // ── 주요 지표 ──
+  async function indicators() {
+    let all;
+    try { all = Object.assign({}, ...await Promise.all(['xyz', 'para'].map(d => HL.ctxs(d).catch(() => ({}))))); } catch (e) { return; }
+    const now = Date.now(), sess = tabSess(now), start = sess.win(now).start;
+    const cur = c => { const x = all[c]; return x ? +(x.midPx || x.markPx || x.oraclePx) : NaN; };
+    const cur0 = c => { const x = all[c]; return x ? +(x.oraclePx || x.markPx) : NaN; };     // 원/달러는 오라클(호가가 없음)
+    const prev = c => { const x = all[c]; return x ? +x.prevDayPx : NaN; };
+    const base = async c => { const b = await baseOf({ coin: c }, sess, start).catch(() => null); return b ? b.v : NaN; };
+    for (const [, rows] of IND) for (const r of rows) {
+      const box = $(`.hm-ir[data-i="${r.id}"]`); if (!box) continue;
+      let v, b;
+      if (r.k === 'fx') { v = r.v(c => c === 'xyz:KRW' ? cur0(c) : cur(c)); b = r.v(prev); }
+      else if (r.v) { v = r.v(cur); const bs = await Promise.all(r.deps.map(base)); b = bs[0] - bs[1]; }
+      else { v = cur(r.coin); b = await base(r.coin); }
+      if (!(isFinite(v) && v !== 0)) continue;
+      box.querySelector('.hm-iv').textContent = n2(v, r.d ?? 2);
+      const pe = box.querySelector('.hm-ip');
+      if (!isFinite(b) || !b) { pe.textContent = ''; continue; }
+      const diff = v - b, rel = r.k === 'rate' ? diff : v / b - 1;
+      const cls = Math.abs(r.k === 'rate' ? diff * 1000 : rel * 1e4) < 0.5 ? '' : diff > 0 ? 'up' : 'down';
+      pe.className = 'hm-ip ' + cls;
+      pe.textContent = (cls === 'up' ? '▲ ' : cls === 'down' ? '▼ ' : '') + (r.k === 'rate' ? Math.abs(diff).toFixed(3) + '%p' : Math.abs(rel * 100).toFixed(2) + '%');
+      box.title = r.k === 'fx' ? '24시간 전 대비' : `${Util.mdw(sess.prevClose(start))} ${Util.hm(sess.prevClose(start))} 대비 (기준 ${n2(b, r.d ?? 2)})`;
+    }
+  }
+
   // ── 오늘 일정 ──
   function events() {
     const T = today(), mk = T.slice(0, 7), d = +T.slice(8), CT = window.MN && window.MN.calTools;
@@ -230,11 +287,13 @@ App.register('home', (() => {
   return {
     mount(root) { el = root; build(); load(); },
     show() {
-      paintHead(); quotes();
+      paintHead(); quotes(); indicators();
       if (D) { events(); subs(); locks(); }    // 자정을 넘겨 다시 보면 오늘 기준으로
       clearInterval(timer);
       timer = setInterval(() => { paintHead(); quotes(); }, 15000);
+      clearInterval(itimer);
+      itimer = setInterval(indicators, 5000);       // 지표는 5초마다
     },
-    hide() { clearInterval(timer); timer = 0; },
+    hide() { clearInterval(timer); clearInterval(itimer); timer = itimer = 0; },
   };
 })());
