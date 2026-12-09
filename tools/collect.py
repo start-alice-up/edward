@@ -12,6 +12,9 @@ BLS(CPI·고용보고서 등)는 자동 접속을 막아 두어서 모으지 않
 실행:  python tools/collect.py            (전부)
        python tools/collect.py ksd fomc   (일부만)
 한 출처가 실패하면 그 출처는 지난번 결과를 그대로 두고 나머지만 바꾼다.
+
+라이브러리:  python -m pip install -r tools/requirements.txt
+자동 실행:  .github/workflows/collect.yml (깃허브에 올리면 매일 06:30 한국시간에 돌고 결과를 커밋)
 """
 import io
 import json

@@ -1,0 +1,4 @@
+# 비밀 키는 커밋하지 않는다 (DART 오픈API 키 등)
+.env
+*.key
+__pycache__/

@@ -1,0 +1,5 @@
+# tools/collect.py 가 쓰는 라이브러리 (python -m pip install -r tools/requirements.txt)
+requests>=2.31
+beautifulsoup4>=4.12
+pypdf>=4.0
+tzdata

@@ -129,6 +129,87 @@
   const goBtn = it => { const l = Src.links(it.t, it.c)[0]; return l ? `<a class="go" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.label)}${l.guess ? ' (추정)' : ''}">출처 ↗</a>` : ''; };
   const hbHtml = hl => hl.map(x => `<span class="hb ${x[0]}" title="${esc(x[2])}">${esc(x[1])}</span>`).join('');
 
+  // ── 달력 칸용 짧은 키워드 ──
+  const CELL_MAX = 4;
+  const CTRY = /^\s*(美|日|中|유로존|독일|영국|프랑스|대만|호주|캐나다|인도|홍콩)\)\s*/;
+  const KW = [
+    [/개인소비지출\s*\(PCE\)\s*물가|PCE 물가/, 'PCE 물가'],
+    [/소비자물가지수\s*\(CPI\)/, 'CPI'], [/생산자물가지수\s*\(PPI\)/, 'PPI'],
+    [/ISM 비제조업\s*\(서비스업\)\s*지수|ISM 비제조업지수|ISM 서비스업 PMI/, 'ISM 서비스업'],
+    [/ISM 제조업 PMI|ISM 제조업지수/, 'ISM 제조업'],
+    [/신규 실업수당 청구건수/, '실업수당 청구'], [/ADP\s*(민간고용|취업자 변동)/, 'ADP 고용'],
+    [/FOMC (회의 발표|기준금리 결정(·경제전망)?|회의 결과 발표)/, 'FOMC 금리결정'],
+    [/FOMC (\d+월 )?(회의 )?의사록( 공개)?/, 'FOMC 의사록'],
+    [/한국은행 기준금리 결정\s*\(금통위\)/, '금통위 금리결정'],
+    [/일본은행\s*\(BOJ\)\s*기준금리 결정|일본은행\s*\(BOJ\)/, 'BOJ'], [/유럽중앙은행\s*\(ECB\)/, 'ECB'],
+    [/선물\/옵션 동시 만기일/, '선물옵션 동시만기'], [/분기보고서 제출 마감일/, '분기보고서 마감'],
+    [/^소비자물가지수$/, 'CPI'], [/^생산자물가지수/, 'PPI'], [/^개인소득, 개인소비지출$/, '개인소득·지출'],
+    [/고용동향보고서|고용상황보고서/, '고용보고서'], [/^(.+?) 엔비디아 CEO, /, '$1 '],
+    [/\s*실적발표/, ' 실적'], [/\s*신규 상장/, ' 상장'],
+    [/\s*추가상장\(.+\)$/, ' 추가상장'], [/\s*보호예수 해제/, ' 보호예수'],
+  ];
+  function kw(t) {
+    let s = t.replace(CTRY, '')
+      .replace(/\s*\(\d+일[^)]*\)/g, '')                       // (10일 00:00) 같은 한국시간 표기
+      .replace(/\s*\((예정|예상|미확정|예정·미확정|예상·미확정)\)/g, '')
+      .replace(/^(\d{1,2}월|\d분기|주간)\s+/, '')
+      .replace(/\s+[—–]\s.*$/, '')                             // ' — 부연 설명' 잘라내기
+      .replace(/\s*\((?![^)]*(?:CPI|PPI|PCE|GDP|BOJ|ECB|금통위|FOMC))[^)]*\)/g, '');  // 괄호 속 부연 (지표 약어는 남김)
+    KW.forEach(([re, to]) => { s = s.replace(re, to); });
+    return s.replace(/\s+발표( 예정)?$/, '').trim();
+  }
+  // 국기만 (나라 이름 없이). 국기가 없는 나라는 짧은 글자
+  function flagOf(t) {
+    const m = t.match(CTRY); if (!m) return '';
+    const c = { '美': FLAG_US, '日': FLAG_JP, '中': FLAG_CN, '유로존': FLAG_EU }[m[1]];
+    return c ? `<span class="fl">${c}</span>` : `<span class="fl tx">${esc(m[1])}</span>`;
+  }
+
+  // ── '+N건' 상자: 그날 일정 전체를 종류별로, 한국시간 순서로 ──
+  const GROUPS = [
+    ['ipo', '신규상장', x => ipoKey(x.t)],
+    ['key', '🔥 핵심', x => isKey(x.t)],
+    ['hi', '주요 일정', x => x.h],
+    ['earn', '실적', x => isEarn(x.t)],
+    ['glob', '해외 지표·이벤트', x => isGlobal(x.t)],
+    ['list', '공모·상장', x => isIpo(x.t)],
+    ['etc', '국내·기타', () => true],
+  ];
+  let popDay = null;
+  function openPop(d, anchor) {
+    const day = byDay[d], dow = DOW[(FIRST_DOW + d - 1) % 7];
+    const items = day ? day.items.map((x, ix) => ({ ...x, ix })).filter(x => pass(x) && !isLock(x.t)) : [];
+    const left = new Set(items);
+    const tkey = x => { const t = wTime(x.t, d); return t ? (t.nx ? '2' : '1') + t.tm.padStart(5, '0') : '0'; };
+    const groups = GROUPS.map(([id, name, f]) => {
+      const g = [...left].filter(f); g.forEach(x => left.delete(x));
+      return [id, name, g.sort((a, b) => tkey(a).localeCompare(tkey(b)))];
+    }).filter(g => g[2].length);
+    const notice = (HOL[hkey(d)] || []).map(x => `<div class="pnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
+    const row = x => {
+      const tm = wTime(x.t, d);
+      return `<div class="prow"><button class="pr" type="button" aria-expanded="false" title="${esc(x.t)}">
+        <span class="ptm ${tm ? '' : 'none'}">${tm ? (tm.nx ? '<small>+1일</small>' : '') + tm.tm : '종일'}</span>
+        <span class="ptx">${ipoKey(x.t) ? sinSvg(14) : flagOf(x.t)}<b>${esc(kw(x.t))}</b>${x.own ? '<em class="pown">직접수집</em>' : ''}${x.ver ? '<em class="pver" title="공식 출처와 일치">✓</em>' : ''}</span>
+        <span class="pcar">▾</span></button>
+        <div class="pd"><div class="pfull">${esc(x.t)}</div>${x.c ? `<div class="pc">${esc(x.c)}</div>` : ''}${Src.html(x.t, x.c || '', esc)}</div></div>`;
+    };
+    const P = $('.daypop');
+    P.innerHTML = `<div class="ph"><b>${MONTH}월 ${d}일 (${dow})</b><span>${items.length}건</span><button class="px" type="button" aria-label="닫기">×</button></div>
+      <div class="pbody">${notice}${groups.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('') || '<div class="pempty">해당 조건의 일정이 없어요.</div>'}</div>`;
+    P.hidden = false;
+    popDay = d;
+    // 칸 위에 겹쳐 띄우되 달력 밖으로 나가지 않게
+    const box = $('.cv-cal').getBoundingClientRect(), r = anchor.getBoundingClientRect();
+    const w = Math.min(380, box.width - 16);
+    P.style.width = w + 'px';
+    P.style.left = Math.max(8, Math.min(r.left - box.left - 8, box.width - w - 8)) + 'px';
+    P.style.maxHeight = Math.min(520, box.height - 16) + 'px';
+    P.style.top = Math.max(8, Math.min(r.top - box.top - 4, box.height - P.offsetHeight - 8)) + 'px';
+    P.querySelector('.px').focus({ preventScroll: true });
+  }
+  function closePop() { const P = $('.daypop'); if (P) P.hidden = true; popDay = null; }
+
   function renderGrid() {
     let h = '';
     for (let i = 0; i < FIRST_DOW; i++) h += '<div class="cell empty"></div>';
@@ -138,11 +219,13 @@
       const ipos = items.filter(x => ipoKey(x.t));
       const keys = items.filter(x => !ipoKey(x.t) && isKey(x.t));
       const his = items.filter(x => !ipoKey(x.t) && !isKey(x.t) && x.h);
-      let mini = ipos.map(x => `<div class="i">${sinSvg(15)}<span class="it">${esc(x.t.replace(' 신규 상장', ''))} 상장</span></div>`).join('');
-      mini += keys.map(x => `<div class="k" title="${esc(x.t)}">🔥 ${ttl(x.t)}</div>`).join('');
-      mini += his.map(x => `<div class="h" title="${esc(x.t)}">${ttl(x.t)}</div>`).join('');
-      const more = items.length - ipos.length - keys.length - his.length;
-      if (more > 0) mini += `<div class="more">+${more}건</div>`;
+      // 칸에는 신규상장 → 🔥핵심 → 주요일정 순서로 짧은 키워드만, 최대 CELL_MAX 줄. 나머지는 '+N건' 상자에서
+      const shown = [...ipos, ...keys, ...his].slice(0, CELL_MAX);
+      let mini = shown.map(x => ipoKey(x.t)
+        ? `<div class="i" title="${esc(x.t)}">${sinSvg(15)}<span class="it">${esc(kw(x.t))}</span></div>`
+        : `<div class="${isKey(x.t) ? 'k' : 'h'}" title="${esc(x.t)}">${flagOf(x.t)}<span class="it">${esc(kw(x.t))}</span></div>`).join('');
+      const more = items.length - shown.length;
+      if (more > 0) mini += `<button class="more" type="button" data-more="${d}" title="이날 일정 ${items.length}건 모두 보기">+${more}건</button>`;
       const hl = HOL[hkey(d)] || [], krOff = hl.some(x => x[0] === 'kr'), hb = hbHtml(hl);
       const cls = ['cell', krOff && 'off', dow === 0 && 'sun', dow === 6 && 'sat', isToday(d) && 'today', d === sel && 'sel', keys.length && 'haskey'].filter(Boolean).join(' ');
       const mob = ipos.map(() => sinSvg(13)).join('') + (keys.length ? `<span class="mk">🔥${keys.length > 1 ? keys.length : ''}</span>` : '') +
@@ -239,7 +322,7 @@
 
   function render() { renderGrid(); renderList(); renderWeek(); }
   function select(d) { sel = d; render(); }
-  function goMonth(k, day) { loadMonth(k); select(day || (cur === todayKey ? today.d : 1)); }
+  function goMonth(k, day) { closePop(); loadMonth(k); select(day || (cur === todayKey ? today.d : 1)); }
 
   function setWMode(m) {
     WMODE = m;
@@ -305,6 +388,7 @@
           <div class="dow">${[...DOW].map(x => `<div>${x}</div>`).join('')}</div>
           <div class="grid"></div>
           <div class="wlist"></div>
+          <div class="daypop" role="dialog" aria-label="이날 일정 전체" hidden></div>
         </section>
         <aside class="side"><h2 class="dayTitle">불러오는 중…</h2><div class="list"></div></aside>
       </div>
@@ -313,7 +397,7 @@
     $('.cv-tools').addEventListener('click', e => {
       const c = e.target.closest('.chip'); if (!c) return;
       root.querySelectorAll('.cv-tools .chip').forEach(x => x.classList.toggle('on', x === c));
-      filter = c.dataset.f; if (DATA) render();
+      filter = c.dataset.f; closePop(); if (DATA) render();
     });
     $('.cv-q').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); if (DATA) render(); });
     $('[data-a=prev]').onclick = () => { const i = MKEYS.indexOf(cur); if (i > 0) goMonth(MKEYS[i - 1]); };
@@ -321,7 +405,10 @@
     $('.msel select').onchange = e => goMonth(e.target.value);
     root.querySelectorAll('.vmode button').forEach(b => b.onclick = () => { setWMode(b.dataset.vm); if (b.dataset.vm === 'w') requestAnimationFrame(wScroll); });
     $('.grid').addEventListener('click', e => {
+      const m = e.target.closest('[data-more]');
+      if (m) { e.stopPropagation(); const d = +m.dataset.more; select(d); openPop(d, $(`.cell[data-d="${d}"]`)); return; }
       const c = e.target.closest('.cell[data-d]'); if (!c) return;
+      closePop();
       select(+c.dataset.d);
       if (innerWidth <= 600) $('.side').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -338,6 +425,14 @@
       const t = e.target.closest('.item .t'); if (t) t.parentElement.classList.toggle('open');
     });
     $('.wlist').addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('.wrow'); if (r) r.classList.toggle('open'); });
+    $('.daypop').addEventListener('click', e => {
+      if (e.target.closest('.px')) { closePop(); return; }
+      if (e.target.closest('a')) return;
+      const b = e.target.closest('.pr'); if (!b) return;
+      const r = b.parentElement, o = r.classList.toggle('open'); b.setAttribute('aria-expanded', o);
+    });
+    root.addEventListener('keydown', e => { if (e.key === 'Escape' && popDay) closePop(); });
+    root.addEventListener('pointerdown', e => { if (popDay && !e.target.closest('.daypop, [data-more]')) closePop(); });
     setWMode(WMODE);
     Promise.all([Najuda.load(), Najuda.loadOwn()])
       .then(([d, o]) => { OWN = o; useData(d); })
@@ -361,7 +456,7 @@
     tick();
     timer = setInterval(tick, 60000);
   }
-  function hide() { clearInterval(timer); timer = null; }
+  function hide() { closePop(); clearInterval(timer); timer = null; }
 
   App.register('main', { mount, show, hide });
   window.MN = window.MN || {};
