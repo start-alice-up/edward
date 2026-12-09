@@ -406,14 +406,14 @@ const makeCal = VIEW => {
     const a = Najuda.meta.src === 'snapshot' ? '원본: 저장된 스냅샷' : t ? `원본 ${hm(t)}` : '';
     let b = '', tip = '';
     if (OWN) {
-      const S = Object.values(OWN.sources), ok = S.filter(s => s.ok).length;
+      const S = Object.entries(OWN.sources).filter(([k]) => k !== 'usq').map(([, v]) => v), ok = S.filter(s => s.ok).length;   // 시세 출처는 일정 출처 수에서 뺀다
       b = ` · 직접 수집 ${OWN.generated.slice(5).replace('-', '/')} (${ok}/${S.length}곳)`;
       tip = S.map(s => `${s.ok ? '✓' : '✗'} ${s.label}${s.ok ? ` ${s.n}건` : ` — ${s.err}`}`).join('\n');
     } else tip = '직접 수집 데이터 없음: python tools/collect.py 를 실행하면 생깁니다';
     const el = $('.cv-src');
     el.textContent = a + b;
     el.title = tip;
-    el.classList.toggle('warn', !!OWN && Object.values(OWN.sources).some(s => !s.ok));
+    el.classList.toggle('warn', !!OWN && Object.entries(OWN.sources).some(([k, s]) => k !== 'usq' && !s.ok));
   }
 
   function mount(el) {

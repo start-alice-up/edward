@@ -17,7 +17,7 @@
 function makeCharts(sess) {
   const K = 'xyz:KR200', E = 'xyz:EWY', N = 'xyz:XYZ100', SP = 'xyz:SP500', MIN = Util.MIN;
   const B_E = 0.96, B_N = 0.11, W_K = 0.70, W_LV = 0.5, NIGHT_A = 0.9991, LIMIT = 0.08, TICK = 0.05;
-  const DEF_RATIO = 6.458;     // 코스피 ÷ 코스피200 환산비율 (2026-12-08 무렵). 화면에서 고칠 수 있다.
+  const DEF_RATIO = 6.506;     // 코스피 ÷ 코스피200 환산비율 (2026-12-09 원본 값). 원본이 고치면 자동으로 따라가고, 화면에서도 고칠 수 있다.
   const US = [{ coin: N, title: '나스닥100', name: 'NASDAQ100' }, { coin: SP, title: 'S&P500', name: 'S&P500' }];
   const CFG_KEY = 'mn-' + sess.id + '-cfg';
   const win = now => { const w = sess.win(now); w.kEnd = sess.kEndAt(w); w.wk = sess.wkAt(w); w.ax = w.start - (sess.axPad || 0); return w; };
@@ -35,7 +35,24 @@ function makeCharts(sess) {
   if (cfg.ratio) { if (!load(RATIO_KEY, 0)) save(RATIO_KEY, cfg.ratio); delete cfg.ratio; }
   save(CFG_KEY, cfg);
   const futOf = day => +load(FUT_KEY, {})[day] || 0;
-  const ratio = () => +load(RATIO_KEY, 0) || DEF_RATIO;
+  /* 환산비율: 직접 넣은 값과 원본(najudastocknote.com) 값 중 더 나중에 정한 것.
+   * 예전 저장값(숫자만)은 시각이 없으니 원본 값이 오면 원본을 따른다. */
+  const SYNC_KEY = 'mn-kospi-ratio-src';
+  const ratio = () => {
+    const u = load(RATIO_KEY, 0), s = load(SYNC_KEY, null);
+    const uv = typeof u === 'object' ? +u.v : +u, ut = typeof u === 'object' ? +u.t : 0;
+    if (s && s.v > 0 && (!uv || s.set > ut)) return s.v;
+    return uv || DEF_RATIO;
+  };
+  (async () => {      // 원본 페이지의 KOSPI_RATIO 를 6시간에 한 번 확인
+    const s = load(SYNC_KEY, null);
+    if (s && Date.now() - s.t < 6 * Util.H) return;
+    try {
+      const t = await (await fetch('https://najudastocknote.com/live_day.html', { cache: 'no-store' })).text();
+      const v = +((t.match(/KOSPI_RATIO\s*=\s*([\d.]+)/) || [])[1]);
+      if (v > 3 && v < 12) save(SYNC_KEY, { v, t: Date.now(), set: s && s.v === v ? s.set : Date.now() });
+    } catch (e) {}
+  })();
 
   const marks = w => sess.marks(w);
   const at = (arr, t) => { let p = null; for (const [x, v] of arr) { if (x <= t) p = v; else break; } return p; };
@@ -152,7 +169,7 @@ function makeCharts(sess) {
     }
     if (KS) { const fc = load(FUT_KEY, {}); if (fut > 0) fc[KS.day] = fut; else delete fc[KS.day]; save(FUT_KEY, fc); }
     cfg.adj = b && KS ? { day: KS.day, v: b } : null;
-    if (r > 0) save(RATIO_KEY, r);
+    if (r > 0 && r !== ratio()) save(RATIO_KEY, { v: r, t: Date.now() });
     save(CFG_KEY, cfg);
     document.activeElement.blur();
     KS = null; failAt = 0; tickK();          // 기준이 바뀌었으니 처음부터 다시 계산

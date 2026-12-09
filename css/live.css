@@ -87,3 +87,29 @@
   .lv-tog small { display: none; }
   .lv-panel { border-radius: 0; }
 }
+
+/* 미국 테마 (주간선물): 원본 배치 — 보안·양자 한 카드 + 테마 6개, 4열 */
+.lv-qs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.lv-qs .qsc { position: relative; overflow: hidden; padding: 18px 18px 12px; }
+.lv-qs .qsc::before, .lv-qs .qhalf::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); }
+.lv-qs .qsc.up::before, .lv-qs .qhalf.up::before { background: linear-gradient(90deg, var(--up), color-mix(in srgb, var(--up) 30%, transparent)); }
+.lv-qs .qsc.down::before, .lv-qs .qhalf.down::before { background: linear-gradient(90deg, var(--down), color-mix(in srgb, var(--down) 30%, transparent)); }
+.lv-qs .qcombo { grid-column: span 2; display: flex; }
+.lv-qs .qcombo::before { display: none; }
+.lv-qs .qhalf { flex: 1; min-width: 0; position: relative; }
+.lv-qs .qhalf::before { left: -18px; right: -18px; top: -18px; }
+.lv-qs .qvl { width: 1px; background: var(--line); margin: 0 18px; }
+.lv-qs .qsh { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; margin: 0 0 6px; border-bottom: 1px solid var(--line); }
+.lv-qs .qic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 16px; background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.lv-qs .qsn { font-size: 17px; font-weight: 800; white-space: nowrap; letter-spacing: -.3px; }
+.lv-qs .qsa { margin-left: auto; font-size: 22px; font-weight: 800; white-space: nowrap; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.lv-qs .qsa i { font-style: normal; font-size: 13px; margin-right: 3px; vertical-align: 2px; }
+.lv-qs .qsr { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+.lv-qs .qk { font-size: 14px; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-qs .qt { font-size: 10.5px; letter-spacing: .3px; white-space: nowrap; color: var(--muted); }
+.lv-qs .qp { margin-left: auto; font-size: 13.5px; font-weight: 800; white-space: nowrap; padding: 3px 8px; border-radius: 7px; min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.lv-qs .up { color: var(--up); }
+.lv-qs .down { color: var(--down); }
+.lv-qs .qp.up { background: color-mix(in srgb, var(--up) var(--a, 10%), transparent); }
+.lv-qs .qp.down { background: color-mix(in srgb, var(--down) var(--a, 10%), transparent); }
+.lv-qs .qsc.up, .lv-qs .qsc.down, .lv-qs .qhalf.up, .lv-qs .qhalf.down { color: inherit; }

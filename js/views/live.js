@@ -41,7 +41,7 @@ function makeLive(sess) {
   const S = {};       // id -> { usd, shown, base, baseT, wk, frozen, pts }
   ITEMS.forEach(x => S[x.id] = { usd: null, shown: null, base: null, baseT: 0, wk: null, frozen: null, pts: [] });
 
-  let root, stream = null, timers = [], ctx = {}, gen = 0, fx = null, fxNote = '', jpy = 0, fxBusy = false, loadKey = '';
+  let root, stream = null, timers = [], ctx = {}, gen = 0, fx = null, fxNote = '', jpy = 0, fxBusy = false, loadKey = '', wkKey = '';
 
   const won = v => Math.round(v).toLocaleString('ko-KR');
   const n2 = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -74,11 +74,43 @@ function makeLive(sess) {
       <div id="lvNight"></div>
       <h2 class="lv-h">미국 빅테크<small>${sess.overSub}</small></h2>
       <div class="lv-grid">${cards('big')}</div>
+      ${sess.id === 'day' ? '<div id="lvQsWrap" hidden><h2 class="lv-h">미국 테마<small id="lvQsSub">거래대금 큰 순</small></h2><div class="lv-qs" id="lvQs"></div></div>' : ''}
       <div class="lv-disc">
         <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
         <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격이고, 등락률 기준도 같은 거래소의 기준 시각 가격이라 국내 종가와 다를 수 있습니다.</p>
         <p>표시 구간은 ${sess.range}이며, 그 밖의 시간에는 마지막 값으로 멈춰 있습니다.</p>
       </div></div>`;
+  }
+
+
+  /* ── 미국 테마 (주간선물만) ──
+   * 원본처럼 보안·양자는 한 카드에 반씩, 나머지 6개 테마는 카드 하나씩. 종목은 거래대금 큰 순, 제목 옆은 평균 등락률.
+   * 시세는 수집기(tools/collect.py usq)가 미국장 마감 뒤 06:30 에 받아 둔 종가 (낮 동안은 미국장이 쉬므로 그대로 쓴다). */
+  const QN = { FTNT: '포티넷', OKTA: '옥타', CRWD: '크라우드스트라이크', PANW: '팔로알토 네트웍스', LAES: '실SQ', IONQ: '아이온큐', QUBT: '퀀텀컴퓨팅', RGTI: '리게티컴퓨팅',
+    CRWV: '코어위브', NBIS: '네비우스', IREN: '아이렌', APLD: '어플라이드디지털', VRT: '버티브', GEV: 'GE버노바', ETN: '이튼', CEG: '컨스텔레이션',
+    SPCX: '스페이스X', RKLB: '로켓랩', ASTS: 'AST스페이스모바일', PL: '플래닛랩스', COHR: '코히런트', LITE: '루멘텀', ANET: '아리스타', CIEN: '시에나',
+    LLY: '일라이릴리', NVO: '노보노디스크', VKTX: '바이킹', AMGN: '암젠', OKLO: '오클로', SMR: '뉴스케일', BWXT: 'BWX테크놀로지스', NNE: '나노뉴클리어에너지' };
+  const QPAIR = [['보안', '🛡️', ['FTNT', 'OKTA', 'CRWD', 'PANW']], ['양자', '⚛️', ['LAES', 'IONQ', 'QUBT', 'RGTI']]];
+  const QG = [['AI 데이터센터', '🖥️', ['CRWV', 'NBIS', 'IREN', 'APLD']], ['전력기기', '⚡', ['VRT', 'GEV', 'ETN', 'CEG']],
+    ['우주항공', '🚀', ['SPCX', 'RKLB', 'ASTS', 'PL']], ['광통신', '💡', ['COHR', 'LITE', 'ANET', 'CIEN']],
+    ['비만·바이오', '💊', ['LLY', 'NVO', 'VKTX', 'AMGN']], ['원전·SMR', '☢️', ['OKLO', 'SMR', 'BWXT', 'NNE']]];
+  function drawThemes(d) {
+    const box = root.querySelector('#lvQs'); if (!box || !d || !d.q) return;
+    const q = d.q, pf = p => (p > 0 ? '+' : '') + p.toFixed(2) + '%';
+    const cl = p => p > 0.0049 ? 'up' : p < -0.0049 ? 'down' : '';
+    const tint = p => { const c = cl(p); return c ? `--a:${Math.round((Math.min(Math.abs(p) / 6, 1) * 0.22 + 0.07) * 100)}%` : ''; };
+    const one = ([g, ic, tk], cls) => {
+      const r = tk.filter(t => q[t]).map(t => ({ t, p: (q[t].p / q[t].c - 1) * 100, tv: q[t].p * (q[t].v || 0) })).sort((a, b) => b.tv - a.tv);
+      if (!r.length) return '';
+      const a = r.reduce((s, x) => s + x.p, 0) / r.length;
+      return `<div class="${cls} ${cl(a)}"><div class="qsh"><span class="qic">${ic}</span><span class="qsn">${g}</span><span class="qsa ${cl(a)}"><i>${a > 0.0049 ? '▲' : a < -0.0049 ? '▼' : ''}</i>${pf(Math.abs(a)).replace('+', '')}</span></div>` +
+        r.map(x => `<div class="qsr"><span class="qk">${QN[x.t]}</span><span class="qt">${x.t}</span><span class="qp ${cl(x.p)}" style="${tint(x.p)}">${pf(x.p)}</span></div>`).join('') + '</div>';
+    };
+    const pair = QPAIR.map(g => one(g, 'qhalf')).filter(Boolean);
+    box.innerHTML = (pair.length ? `<div class="lv-card qsc qcombo">${pair.join('<div class="qvl"></div>')}</div>` : '') + QG.map(g => one(g, 'lv-card qsc')).join('');
+    const at = Object.values(q).map(x => x.at).sort().pop();
+    if (at) root.querySelector('#lvQsSub').textContent = `거래대금 큰 순 · ${+at.slice(5, 7)}/${+at.slice(8, 10)} 미국장 마감 기준`;
+    root.querySelector('#lvQsWrap').hidden = false;
   }
 
   // ── 그리기 ──
@@ -210,6 +242,9 @@ function makeLive(sess) {
   function tick() {
     const now = Date.now(), win = sess.win(now);
     if (win.start + ':' + win.live !== loadKey) loadAll();        // 18:00·08:00 을 넘어가면 기준을 다시 잡는다
+    else if (!wkKey.startsWith(loadKey) && now >= sess.wkAt(win) + 20e3 && ITEMS.some(x => S[x.id].base && !S[x.id].wk)) {
+      wkKey = loadKey + ':wk'; loadAll();                          // 장마감 시각(15:30·06:00)을 지나면 5분 주기를 기다리지 않고 바로 기준을 받는다
+    }
     updateFx(win);
     ITEMS.forEach(x => paint(x, win, now));
     paintEk();
@@ -261,6 +296,7 @@ function makeLive(sess) {
   return {
     mount(el) {
       root = el; build(); charts.mount(el.querySelector('#lvNight')); fitPanel();
+      if (sess.id === 'day') Najuda.loadOwn().then(o => drawThemes(o && o.extra && o.extra.usq)).catch(() => {});
       window.addEventListener('resize', sparks);
       App.onTheme(sparks);
     },

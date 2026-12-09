@@ -22,6 +22,7 @@ import os
 import json
 import re
 import sys
+import time
 import datetime as dt
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -362,6 +363,33 @@ def dart():
     return [], {'dart_subs': subs}
 
 
+# ── 미국 테마 종목 (주간선물 탭 '미국 테마'). 미국장 마감 뒤 06:30 수집이면 그날 낮 동안 쓸 값이 된다 ──
+USQ = ['FTNT', 'OKTA', 'CRWD', 'PANW', 'LAES', 'IONQ', 'QUBT', 'RGTI', 'CRWV', 'NBIS', 'IREN', 'APLD',
+       'VRT', 'GEV', 'ETN', 'CEG', 'SPCX', 'RKLB', 'ASTS', 'PL', 'COHR', 'LITE', 'ANET', 'CIEN',
+       'LLY', 'NVO', 'VKTX', 'AMGN', 'OKLO', 'SMR', 'BWXT', 'NNE']
+
+
+def usq():
+    q, miss = {}, []
+    for t in USQ:
+        try:
+            m = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{t}', params={'range': '5d', 'interval': '1d'}).json()['chart']['result'][0]
+            meta, ind = m['meta'], m['indicators']['quote'][0]
+            closes = [c for c in ind.get('close') or [] if c]
+            p = meta.get('regularMarketPrice') or (closes[-1] if closes else None)
+            prev = closes[-2] if len(closes) >= 2 else meta.get('chartPreviousClose')
+            if not p or not prev:
+                miss.append(t); continue
+            q[t] = {'p': round(p, 4), 'c': round(prev, 4), 'v': meta.get('regularMarketVolume') or 0,
+                    'at': dt.datetime.fromtimestamp(meta.get('regularMarketTime', 0), KST).strftime('%Y-%m-%d %H:%M')}
+        except Exception:
+            miss.append(t)
+        time.sleep(0.3)
+    if len(q) < len(USQ) // 2:
+        raise RuntimeError(f'시세 {len(q)}/{len(USQ)}개만 받음')
+    return [], {'usq': {'q': q, 'miss': miss}}
+
+
 SOURCES = {
     'ksd': ('한국예탁결제원 의무보유 해제', 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release', ksd),
     'i38': ('38커뮤니케이션 신규상장', 'https://www.38.co.kr/html/fund/index.htm?o=nw', i38),
@@ -369,6 +397,7 @@ SOURCES = {
     'bea': ('미 경제분석국(BEA)', 'https://www.bea.gov/news/schedule/full', bea),
     'census': ('미 인구조사국(Census)', 'https://www.census.gov/economic-indicators/calendar-listview.html', census),
     'dart': ('금감원 DART 증권신고서', 'https://dart.fss.or.kr/dsab007/main.do', dart),
+    'usq': ('미국 테마 종목 시세(Yahoo)', 'https://finance.yahoo.com/', usq),
     'bok': ('한국은행 금통위', 'https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755', bok),
 }
 
@@ -391,7 +420,7 @@ def main(argv):
                     seen.add((x['d'], x['t'])); uniq.append(x)
             items += uniq
             if ext: extra.update(ext)
-            n = len(uniq) or sum(len(v) for v in (ext or {}).values() if isinstance(v, list))
+            n = len(uniq) or sum(len(v) if isinstance(v, list) else len(v.get('q', {})) for v in (ext or {}).values() if isinstance(v, (list, dict)))
             sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': n, 'at': now}
             print(f'  ✓ {label}: {n}건')
         except Exception as e:                       # 실패한 출처는 지난 결과 유지
