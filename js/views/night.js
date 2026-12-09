@@ -20,7 +20,8 @@ function makeCharts(sess) {
   const DEF_RATIO = 6.458;     // 코스피 ÷ 코스피200 환산비율 (2026-12-08 무렵). 화면에서 고칠 수 있다.
   const US = [{ coin: N, title: '나스닥100', name: 'NASDAQ100' }, { coin: SP, title: 'S&P500', name: 'S&P500' }];
   const CFG_KEY = 'mn-' + sess.id + '-cfg';
-  const win = now => { const w = sess.win(now); w.kEnd = w.start + sess.kEndOff; w.wk = w.start + sess.wkOff; return w; };
+  const win = now => { const w = sess.win(now); w.kEnd = sess.kEndAt(w); w.wk = sess.wkAt(w); w.ax = w.start - (sess.axPad || 0); return w; };
+  const IVS = { '1m': MIN, '5m': 5 * MIN };
 
   let root, charts = {}, timers = [], px = {}, KS = null, us = {}, busy = false, failAt = 0, kospi = null;
   /* 주간 선물 종가는 날짜마다 하나라서 두 탭이 같이 쓴다 (12/8 종가 = 12/8 야간·12/9 주간의 기준).
@@ -45,19 +46,24 @@ function makeCharts(sess) {
     const r = KS.ref, m = B_E * Math.log(e / r.e) + B_N * Math.log(n / r.n);
     const mv = k ? W_K * Math.log(k / r.k) + (1 - W_K) * m : m;
     const cur = KS.base * Math.exp(mv);
+    if (sess.simple) return lim(tick(cur));                       // 주말: 모델 등락만
     const v = tick((k ? Math.exp((1 - W_LV) * Math.log(cur) + W_LV * Math.log(k * NIGHT_A)) : cur) * Math.exp(KS.b));
+    return lim(v);
+  }
+  function lim(v) {     // 기준가 ±8% 안으로
     const up = Math.round(KS.base * (1 + LIMIT) * 100) / 100, dn = Math.round(KS.base * (1 - LIMIT) * 100) / 100;
     return Math.min(Math.max(v, dn), up);
   }
   async function initK() {
     const now = Date.now(), w = win(now), R = Util.lastKrClose(w.start), RB = R + 15 * MIN, to = Math.min(now, w.end);
-    const [ce, cn, ck] = await Promise.all([E, N, K].map(c => HL.candles(c, '1m', R - 30 * MIN, to)));
-    const arr = rows => rows.map(x => [x.t + MIN, +x.c]);          // 봉 종가를 봉이 끝나는 시각에
+    const iv = sess.kIv || '1m';                                    // 주말은 구간이 길어 5분봉
+    const [ce, cn, ck] = await Promise.all([E, N, K].map(c => HL.candles(c, iv, R - 30 * MIN, to)));
+    const arr = rows => rows.map(x => [x.t + IVS[iv], +x.c]);       // 봉 종가를 봉이 끝나는 시각에
     const A = { e: arr(ce), n: arr(cn), k: arr(ck) };
     const ref = { e: at(A.e, RB), n: at(A.n, RB), k: at(A.k, RB) };
     if (!ref.e || !ref.n || !ref.k) throw new Error('기준 시각 시세 없음');
     const day = Util.kDate(R), fut = futOf(day), adj = fut > 0 ? fut / ref.k : 1;
-    const b = cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : 0;
+    const b = !sess.simple && cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : 0;
     KS = { win: w, R, day, ref, adj, b, fut, base: ref.k * adj, points: [] };
     for (const [t, v] of A.e) {
       if (t < w.start || t > to) continue;
@@ -78,8 +84,8 @@ function makeCharts(sess) {
       const w = KS.win, open = now >= w.start && now < w.end, p = px;
       let val = KS.points.length ? KS.points[KS.points.length - 1][1] : null;
       if (open && p[E] && p[N]) { val = est(p[E].mid, p[N].mid, p[K] && p[K].mid); KS.points.push([now, val]); }
-      c.set({ start: w.start, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k });
-      c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : '장 종료', live: open });
+      c.set({ start: w.ax, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k, axis: sess.axis });
+      c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : sess.closedTag, live: open });
       c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려집니다`);
       kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1 };
     } catch (e) {
@@ -92,28 +98,30 @@ function makeCharts(sess) {
   async function tickUs({ coin }) {
     const c = charts[coin], now = Date.now(), w = win(now);
     let u = us[coin];
-    if (!u || u.start !== w.start) u = us[coin] = { start: w.start, points: [], kAt: 0, base: null };
+    /* 1분봉은 약 3.5일치만 남아 있어, 오래된 구간(지난 주말 등)은 5분봉으로 그린다 */
+    const iv = now - w.start > 3 * Util.DAY ? '5m' : '1m', ivMs = IVS[iv];
+    if (!u || u.start !== w.start || u.iv !== iv) u = us[coin] = { start: w.start, iv, points: [], kAt: 0, base: null };
     try {
       if (!u.points.length || now - u.kAt > 30000) {       // 분봉은 30초에 한 번, 새로 생긴 봉만
-        const from = u.points.length ? u.points[u.points.length - 1][0] - MIN : w.start;
-        const rows = await HL.candles(coin, '1m', from, Math.min(now, w.end));
+        const from = u.points.length ? u.points[u.points.length - 1][0] - ivMs : w.start;
+        const rows = await HL.candles(coin, iv, from, Math.min(now, w.end));
         u.kAt = Date.now();
         const m = new Map(u.points.map(p => [p[0], p]));
         rows.forEach(k => { if (k.t >= w.start && k.t < w.end) m.set(k.t, [k.t, +k.c]); });
         u.points = [...m.values()].sort((a, b) => a[0] - b[0]);
       }
-      const bt = sess.prevClose(w.start) - MIN;            // 직전 미국장 마감 아침의 05:59 봉
+      const bt = sess.usBaseT(w);                           // 기준 1분봉 (평일 05:59, 주말 금 06:59)
       if (!u.base || u.base.t !== bt) {
-        const kb = await HL.candles(coin, '1m', bt, bt + MIN), k = kb.find(x => x.t === bt) || kb[0];
+        const kb = await HL.candles(coin, iv, bt - 2 * ivMs, bt + MIN), k = kb.filter(x => x.t + ivMs <= bt + MIN).pop();   // 그 봉이 끝나는 시각의 종가
         if (k) u.base = { t: bt, v: +k.c };
       }
       let last = u.points.length ? u.points[u.points.length - 1][1] : null;
       if (w.live && px[coin] && px[coin].mark > 0) last = px[coin].mark;
       const pts = u.points.slice();
       if (w.live && last != null && pts.length) pts.push([Math.min(now, w.end), last]);
-      const base = u.base && u.base.v, wk = now >= w.wk ? u.points.find(x => x[0] === w.wk - MIN) : null;
-      c.set({ start: w.start, end: w.end, points: pts, base, baseLabel: `${Util.mdw(bt)} 05:59 기준`, live: w.live, marks: marks(w).us });
-      c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : '장 종료', live: w.live });
+      const base = u.base && u.base.v, wk = now >= w.wk ? u.points.find(x => x[0] === w.wk - ivMs) : null;
+      c.set({ start: w.ax, end: w.end, points: pts, base, baseLabel: `${Util.mdw(bt)} ${Util.hm(bt)} 기준`, live: w.live, marks: marks(w).us, axis: sess.axis });
+      c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : sess.closedTag, live: w.live });
       c.overlay(pts.length ? null : `${sess.opens} 이후 첫 체결이 들어오면 차트가 그려집니다`);
     } catch (e) { c.head({ tag: '불러오기 실패 · 재시도 중' }); }
   }
@@ -125,7 +133,7 @@ function makeCharts(sess) {
     f.elements.fut.value = mine ? futOf(KS.day) : '';
     f.elements.fut.placeholder = KS ? KS.ref.k.toFixed(2) : '';
     f.elements.ratio.value = ratio();
-    f.elements.adj.value = KS && cfg.adj && cfg.adj.day === KS.day ? cfg.adj.v : '';
+    if (f.elements.adj) f.elements.adj.value = KS && cfg.adj && cfg.adj.day === KS.day ? cfg.adj.v : '';
     f.querySelector('small').textContent = KS
       ? `기준일 ${Util.md(KS.R)} · 15:45 KR200 ${KS.ref.k.toFixed(2)} · 선물환산 ${KS.adj.toFixed(5)}${mine ? '' : ' (종가 미입력)'}`
       : '';
@@ -133,7 +141,7 @@ function makeCharts(sess) {
   function onSubmit(e) {
     const f = e.target.closest('.nc-cfg'); if (!f) return;
     e.preventDefault();
-    const fut = +f.elements.fut.value, b = +f.elements.adj.value;
+    const fut = +f.elements.fut.value, b = f.elements.adj ? +f.elements.adj.value : 0;
     let r = +f.elements.ratio.value;
     /* 원본처럼 환산비율을 매일 09:00 에 다시 맞춘다: 09:00 실제 코스피 ÷ (09:00 추정치 ÷ 선물환산) */
     const k9 = f.elements.k9 ? +f.elements.k9.value : 0;
@@ -157,15 +165,16 @@ function makeCharts(sess) {
     kospi: () => kospi,
     mount(el) {
       root = el;
-      el.innerHTML = `<h2 class="lv-h">${sess.kTitle}</h2><div data-c="${K}"></div>
+      const sub = sess.chartSub ? `<small>${sess.chartSub}</small>` : '';
+      el.innerHTML = `<h2 class="lv-h">${sess.kTitle}${sub}</h2><div data-c="${K}"></div>
         <form class="nc-cfg">
           <label>주간 선물 종가 <input name="fut" type="number" step="0.01" min="0"></label>
-          <label>당일 보정(%) <input name="adj" type="number" step="0.01" min="-0.5" max="0.5" placeholder="0"></label>
+          ${sess.simple ? '' : '<label>당일 보정(%) <input name="adj" type="number" step="0.01" min="-0.5" max="0.5" placeholder="0"></label>'}
           <label>코스피 환산비율 <input name="ratio" type="number" step="0.001" min="0"></label>
           ${sess.id === 'day' ? '<label title="입력하면 09:00 추정치로 환산비율을 다시 계산합니다">09:00 실제 코스피 <input name="k9" type="number" step="0.01" min="0"></label>' : ''}
           <button>적용</button><small></small>
         </form>
-        ${US.map(u => `<h2 class="lv-h">${u.title}</h2><div data-c="${u.coin}"></div>`).join('')}`;
+        ${US.map(u => `<h2 class="lv-h">${u.title}${sess.titleSuffix || ''}${sub}</h2><div data-c="${u.coin}"></div>`).join('')}`;
       charts[K] = SessionChart(el.querySelector(`[data-c="${K}"]`), { name: sess.kTitle, sub: '자체 추정' });
       US.forEach(u => charts[u.coin] = SessionChart(el.querySelector(`[data-c="${u.coin}"]`), { name: u.name }));
       el.addEventListener('submit', onSubmit);

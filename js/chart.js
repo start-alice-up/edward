@@ -27,6 +27,7 @@ function SessionChart(host, { name, sub = '' }) {
     const raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag;
     return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
   }
+  const dow = t => '일월화수목금토'[Util.kd(t).getUTCDay()] + ' ';
   function pill(x, y, w, h) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 6) : ctx.rect(x, y, w, h); ctx.fill(); }
 
   function draw() {
@@ -64,11 +65,18 @@ function SessionChart(host, { name, sub = '' }) {
       ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
       ctx.fillStyle = C.sub; ctx.fillText(v.toFixed(dec), x1 + 8, y);
     }
-    // 시간축
+    // 시간축: 기본 2시간(좁으면 4시간) 간격. 주말처럼 긴 구간은 한국 시각 기준 6시간 간격에 요일을 붙인다
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    for (let t = S.start, i = 0; t <= S.end; t += Util.H, i++) {
-      if (i % (narrow ? 4 : 2)) continue;
-      ctx.fillStyle = C.sub; ctx.fillText(Util.hm(t), Math.min(Math.max(X(t), x0 + 16), x1 - 16), y1 + 10);
+    const ax = S.axis;
+    if (ax && ax.stepH) {
+      const st = (narrow ? ax.narrowH || ax.stepH * 2 : ax.stepH) * Util.H, K9 = 9 * Util.H;
+      for (let t = Math.ceil((S.start + K9) / st) * st - K9; t <= S.end; t += st)
+        { ctx.fillStyle = C.sub; ctx.fillText(dow(t) + Util.hm(t), Math.min(Math.max(X(t), x0 + 26), x1 - 26), y1 + 10); }
+    } else {
+      for (let t = S.start, i = 0; t <= S.end; t += Util.H, i++) {
+        if (i % (narrow ? 4 : 2)) continue;
+        ctx.fillStyle = C.sub; ctx.fillText(Util.hm(t), Math.min(Math.max(X(t), x0 + 16), x1 - 16), y1 + 10);
+      }
     }
     // 세로 표식선
     for (const m of S.marks || []) {
@@ -78,7 +86,8 @@ function SessionChart(host, { name, sub = '' }) {
       ctx.beginPath(); ctx.moveTo(x, y0 - 4); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `700 11.5px ${FONT}`;
       const tw = ctx.measureText(m.label).width + 14, th = 20;
-      const bx = m.right ? Math.min(x + 6, W - tw - 4) : Math.max(x0, x - tw - 6), by = y0 - th - 6;
+      const bx = m.right ? Math.min(x + 6, W - tw - 4) : Math.max(x0, x - tw - 6), by = y0 - th - 6 + (m.row || 0) * (th + 4);
+      if (m.row) { ctx.fillStyle = C.bg; pill(bx, by, tw, th); }     // 그래프 위에 겹치는 줄은 바탕을 먼저 칠한다
       ctx.fillStyle = rgba(m.color, .2); pill(bx, by, tw, th);
       ctx.fillStyle = m.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(m.label, bx + tw / 2, by + th / 2 + .5);
       ctx.restore();
@@ -144,7 +153,7 @@ function SessionChart(host, { name, sub = '' }) {
       const hc = base == null || hp >= base ? C.up : C.down;
       ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 7); ctx.fill();
       ctx.strokeStyle = hc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 7); ctx.stroke(); ctx.lineWidth = 1;
-      const tip = `${Util.hm(S.start + (hx - x0) / (x1 - x0) * span)}  ${f2(hp)}`;
+      const ht = S.start + (hx - x0) / (x1 - x0) * span, tip = `${S.axis && S.axis.dow ? dow(ht) : ''}${Util.hm(ht)}  ${f2(hp)}`;
       ctx.font = `bold 12px ${FONT}`;
       const w = ctx.measureText(tip).width + 16, tx = Math.min(Math.max(hx - w / 2, x0), x1 - w), ty = y0 - 26;
       ctx.fillStyle = 'rgba(25,31,40,.92)'; pill(tx, ty, w, 22);

@@ -112,8 +112,8 @@ const App = (() => {
       if (current) call(current, document.hidden ? 'hide' : 'show');
     });
 
-    // 주소의 #탭 > 지난번에 보던 탭 > 기본 탭
-    setView(byId[location.hash.slice(1)] ? location.hash.slice(1) : (store.get('mn-view') || DEFAULT_VIEW));
+    // 주소의 #탭 > 시각에 맞는 탭 (거래일 08:00~15:30 주간선물, 그 밖 야간선물)
+    setView(byId[location.hash.slice(1)] ? location.hash.slice(1) : Util.startView());
   }
 
   return {

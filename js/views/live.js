@@ -1,5 +1,5 @@
-/* 야간선물·주간선물 탭: 종목 카드 + (night.js 의) 차트. 두 탭은 구간 규칙(Util.SESS)만 다르다.
- * 아래 설명은 야간 기준이고, 주간은 구간이 거래일 08:00~18:00, 장마감 기준이 15:30 이다.
+/* 야간선물(평일·주말)·주간선물 탭: 종목 카드 + (night.js 의) 차트. 화면마다 구간 규칙(Util.SESS)만 다르다.
+ * 아래 설명은 평일 야간 기준. 주간은 거래일 08:00~18:00·장마감 15:30, 주말은 토 06:00~월 08:00·금 15:30 기준.
  *
  * 화면이 바뀌는 규칙
  *   구간      평일 18:00 ~ 다음 날 08:00. 구간 안에서는 실시간, 밖에서는 구간 마지막 값(07:59)으로 멈춘다.
@@ -11,7 +11,7 @@
  *   환율      구간 안: Hyperliquid 의 원/달러 오라클. 구간 밖: 구간 중 마지막으로 본 값 → 없으면 그날 기준환율.
  * 기준가·장마감 기준·멈춤 값·미니 차트는 종목마다 봉 요청 한 번으로 같이 얻는다 (호출 한도 절약).
  */
-function makeLive(viewId, sess) {
+function makeLive(sess) {
   const charts = makeCharts(sess);
   (window.MN = window.MN || {})[sess.id] = charts;
   const ITEMS = [
@@ -37,7 +37,7 @@ function makeLive(viewId, sess) {
     { id: 'intc', grid: 'big', name: '인텔', sub: 'INTC', coin: 'xyz:INTC', logo: 'IN', color: '#0068b5' },
     { id: 'tsm', grid: 'big', name: 'TSMC', sub: 'TSM', coin: 'xyz:TSM', logo: 'TS', color: '#cc0000' },
   ];
-  const FX_COIN = 'xyz:KRW', JPY_COIN = 'xyz:JPY', M5 = 5 * Util.MIN, M15 = 15 * Util.MIN;
+  const FX_COIN = 'xyz:KRW', JPY_COIN = 'xyz:JPY', M5 = 5 * Util.MIN;
   const S = {};       // id -> { usd, shown, base, baseT, wk, frozen, pts }
   ITEMS.forEach(x => S[x.id] = { usd: null, shown: null, base: null, baseT: 0, wk: null, frozen: null, pts: [] });
 
@@ -109,12 +109,12 @@ function makeLive(viewId, sess) {
       const a = Math.abs(diff), arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
       f('pct').textContent = (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
       f('amt').textContent = arrow + (x.unit === 'krw' ? won(a) + '원' : x.unit === 'jpy' ? '¥' + won(a) : '$' + n2(a));
-      el.title = `${x.base === 'kr' ? Util.md(s.baseT) + ' 15:30' : Util.mdw(s.baseT - Util.MIN) + ' 05:59'} 대비`;
+      el.title = `${x.base === 'kr' ? Util.md(s.baseT) + ' 15:30' : Util.mdw(s.baseT) + ' ' + Util.hm(s.baseT)} 대비`;
     }
     el.classList.toggle('is-up', dir === 'up'); el.classList.toggle('is-down', dir === 'down');
 
     const wk = f('wk');
-    if (s.wk && now >= win.start + sess.wkOff) {
+    if (s.wk && now >= sess.wkAt(win)) {
       const r = (s.usd / s.wk - 1) * 100, t = r > 0.005 ? 'up' : r < -0.005 ? 'down' : '';
       wk.innerHTML = `장마감 대비 <b class="${t}">${r > 0 ? '+' : ''}${r.toFixed(2)}%</b>`;
     } else if (wk.firstChild) wk.textContent = '';
@@ -159,7 +159,7 @@ function makeLive(viewId, sess) {
       fxBusy = true;
       try {
         if (!win.live) {      // 구간 밖이고 저장해 둔 값도 없으면 그날 기준환율
-          const r = await (await fetch(`https://api.frankfurter.dev/v1/${Util.kDate(win.start)}?from=USD&to=KRW`)).json();
+          const r = await (await fetch(`https://api.frankfurter.dev/v1/${sess.fxDay(win)}?from=USD&to=KRW`)).json();
           if (r && r.rates && r.rates.KRW) { fx = r.rates.KRW; fxNote = '마감'; }
         }
         if (!fx) {
@@ -184,12 +184,12 @@ function makeLive(viewId, sess) {
   async function loadCoin(x, win) {
     const s = S[x.id], now = Date.now();
     const baseT = x.base === 'kr' ? Util.lastKrClose(win.start) : sess.prevClose(win.start);
-    const to = Math.min(now, win.end), iv = to - baseT > 40 * Util.H ? ['15m', M15] : ['5m', M5];
+    const to = Math.min(now, win.end), iv = ['5m', M5];
     const rows = await HL.candles(x.coin, iv[0], baseT - 3 * iv[1], to);
     const closeAt = T => { const r = rows.filter(k => k.t + iv[1] <= T).pop(); return r ? +r.c : null; };
     s.baseT = baseT;
     s.base = closeAt(baseT);
-    s.wk = now >= win.start + sess.wkOff ? closeAt(win.start + sess.wkOff) : null;
+    s.wk = now >= sess.wkAt(win) ? closeAt(sess.wkAt(win)) : null;
     s.frozen = now >= win.end ? closeAt(win.end) : null;
     s.pts = rows.filter(k => k.t >= win.start && k.t + iv[1] <= to).map(k => [k.t + iv[1], +k.c]);   // 끝난 봉만. 진행 중인 구간은 현재가 점이 맡는다
   }
@@ -258,7 +258,7 @@ function makeLive(viewId, sess) {
     timers.forEach(clearInterval); timers = [];
   }
 
-  App.register(viewId, {
+  return {
     mount(el) {
       root = el; build(); charts.mount(el.querySelector('#lvNight')); fitPanel();
       window.addEventListener('resize', sparks);
@@ -266,7 +266,39 @@ function makeLive(viewId, sess) {
     },
     show() { if (!stream) start(); },
     hide() { stop(); },
-  });
+  };
 }
-makeLive('live', Util.SESS.night);
-makeLive('day', Util.SESS.day);
+
+App.register('day', (() => { const v = makeLive(Util.SESS.day); return { mount: el => v.mount(el), show: v.show, hide: v.hide }; })());
+
+/* 야간선물 탭: 평일(월~금 18:00~07:59)과 주말(토 06:00~월 07:59)을 버튼으로 바꿔 본다.
+ * 처음엔 시각에 맞춰 고르고(토 07:00 ~ 월 08:59 는 주말), 직접 누르면 그 선택을 유지한다. */
+App.register('live', (() => {
+  const modes = { wd: makeLive(Util.SESS.night), wk: makeLive(Util.SESS.weekend) };
+  let el, mode = Util.weekendMode() ? 'wk' : 'wd', manual = false, visible = false, timer = 0;
+  const box = m => el.querySelector(`[data-mode="${m}"]`);
+  function set(m) {
+    if (visible) modes[mode].hide();
+    mode = m;
+    el.querySelectorAll('.lv-tog button').forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    Object.keys(modes).forEach(k => box(k).hidden = k !== m);
+    if (!box(m).dataset.mounted) { box(m).dataset.mounted = 1; modes[m].mount(box(m)); }
+    if (visible) modes[m].show();
+  }
+  return {
+    mount(root) {
+      el = root;
+      el.innerHTML = `<div class="lv-tog" role="tablist">
+          <button type="button" role="tab" data-m="wd">평일 <small>18:00~07:59</small></button>
+          <button type="button" role="tab" data-m="wk">주말 <small>토 06:00~월 07:59</small></button>
+        </div><div data-mode="wd"></div><div data-mode="wk" hidden></div>`;
+      el.querySelector('.lv-tog').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.m !== mode) { manual = true; set(b.dataset.m); } });
+      set(mode);
+    },
+    show() {
+      visible = true; modes[mode].show();
+      timer = setInterval(() => { const m = Util.weekendMode() ? 'wk' : 'wd'; if (!manual && m !== mode) set(m); }, 60000);
+    },
+    hide() { visible = false; clearInterval(timer); modes[mode].hide(); },
+  };
+})());
