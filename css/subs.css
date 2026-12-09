@@ -1,0 +1,86 @@
+/* 공모주 청약일정. 배치·크기·색은 원본 공모청약 탭을 따르고, 바탕색은 마켓노트 테마 변수에 맞춤 */
+body[data-view="subs"] .wrap { max-width: 1440px; }
+.sbv { --panel: var(--card); --sub: var(--muted); display: grid; grid-template-columns: minmax(0, 900px) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.sbcal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sbhead { display: flex; align-items: center; justify-content: center; padding: 14px; border-bottom: 1px solid var(--line); position: relative; }
+.sbleg { position: absolute; right: 14px; display: flex; gap: 12px; font-size: 12.5px; color: var(--sub); font-weight: 600; }
+.sbleg span { display: flex; align-items: center; gap: 5px; }
+.sbleg i { width: 18px; height: 8px; border-radius: 4px; display: inline-block; background: #9fc2f5; }
+.sbdow { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.sbdow div { padding: 8px; text-align: center; }
+.sbdow div:first-child { color: #d6455d; }
+.sbdow div:last-child { color: #3b6fd8; }
+.sbw { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: min-content; position: relative; min-height: 112px; border-bottom: 1px solid var(--line); }
+.sbg { position: absolute; top: 0; bottom: 0; width: calc(100% / 7); border-right: 1px solid var(--line); cursor: pointer; }
+.sbg:nth-child(7) { border-right: 0; }
+.sbg:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.sbg.sun { background: #fff6f7; }
+.sbg.sat { background: #f5f8ff; }
+.sbg.out { background: #fafafa; }
+.sbg.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+.sbd { grid-row: 1; position: relative; z-index: 1; padding: 6px 8px 4px; font-size: 13px; font-weight: 700; pointer-events: none; }
+.sbd.sun { color: #d6455d; }
+.sbd.sat { color: #3b6fd8; }
+.sbd.out { color: #c3c7ce; }
+.sbd .td { background: var(--ink); color: var(--card); border-radius: 999px; padding: 0 7px; font-size: 12px; }
+.sbb { position: relative; z-index: 1; margin: 2px 3px; height: 22px; border-radius: 6px; font-size: 11.5px; font-weight: 700; line-height: 22px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 1px solid transparent; }
+.sbb:hover { filter: brightness(.96); }
+.sbb.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+.sbb.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+.sbb small { font-weight: 500; opacity: .8; margin-left: 4px; }
+.sb-src { padding: 9px 14px; font-size: 12px; color: var(--sub); text-align: right; }
+.sb-src.warn { color: #b45309; }
+.sb-src code { font-size: 11.5px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+.sbside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 112px; max-height: calc(100vh - 130px); overflow-y: auto; }
+.sbside h2 { margin: 0; padding: 16px 18px; font-size: 17px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.sbc { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.sbc:last-child { border-bottom: 0; }
+.sbc .nm { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; flex-wrap: wrap; }
+.sbc .nm > i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.sbt { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #eef0f4; color: #4b5563; }
+.sbt.now { background: #16181d; color: #fff; }
+.sbt.end { background: #f1f2f4; color: #9aa1ab; }
+.sbsrc { margin-left: auto; display: flex; gap: 3px; }
+.sbsrc i { font-style: normal; font-size: 10px; font-weight: 700; color: var(--sub); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.sbsrc i.d { color: #1d4ed8; border-color: #93b4f5; }
+.sbkv { display: grid; grid-template-columns: 78px 1fr; gap: 5px 10px; margin-top: 10px; font-size: 13px; }
+.sbkv b { color: var(--sub); font-weight: 500; }
+.sbkv em.ok { font-style: normal; font-size: 10.5px; font-weight: 800; color: #166534; background: #dcf3e6; border-radius: 4px; padding: 0 5px; margin-left: 3px; }
+.sbbiz { line-height: 1.5; color: var(--ink); }
+.sblinks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--sub); }
+.sblinks a { font-weight: 700; color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+.sblinks a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.sbe { padding: 28px 18px 10px; color: #9aa1ab; font-size: 14px; }
+.sbnext { padding: 14px 18px 0; font-size: 13px; font-weight: 700; color: var(--sub); }
+
+:root[data-theme="dark"] .sbleg i { background: #74a7f1; }
+:root[data-theme="dark"] .sbdow div:first-child, :root[data-theme="dark"] .sbd.sun { color: #dc5e73; }
+:root[data-theme="dark"] .sbdow div:last-child, :root[data-theme="dark"] .sbd.sat { color: #5582dd; }
+:root[data-theme="dark"] .sbg.sun { background: #2b2122; }
+:root[data-theme="dark"] .sbg.sat { background: #22252b; }
+:root[data-theme="dark"] .sbg.out { background: #262626; }
+:root[data-theme="dark"] .sbd.out { color: #464c56; }
+:root[data-theme="dark"] .sbt { background: #343941; color: #9ea7b3; }
+:root[data-theme="dark"] .sbt.now { background: #d6d8de; color: #111317; }
+:root[data-theme="dark"] .sbt.end { background: #272b32; color: #626b76; }
+:root[data-theme="dark"] .sbe { color: #626b76; }
+:root[data-theme="dark"] .sbkv em.ok { background: #1f3d2a; color: #8fe0a8; }
+:root[data-theme="dark"] .sbsrc i.d { color: #8db4ff; border-color: #3b5a9a; }
+:root[data-theme="dark"] .sb-src.warn { color: #f0b35a; }
+
+@media (max-width: 1260px) {
+  .sbv { grid-template-columns: 1fr; }
+  .sbside { position: static; max-height: none; }
+}
+@media (max-width: 600px) {
+  .sbw { min-height: 84px; }
+  .sbb { font-size: 10px; height: 18px; line-height: 18px; padding: 0 4px; }
+  .sbb small { display: none; }
+  .sbleg { position: static; margin-top: 6px; }
+  .sbhead { flex-direction: column; }
+  .sbd { padding: 5px 5px 3px; font-size: 12px; }
+  .sb-src { text-align: left; }
+}
+.sbkv .moved { margin-top: 2px; font-size: 11.5px; color: #b45309; }
+:root[data-theme="dark"] .sbkv .moved { color: #f0b35a; }

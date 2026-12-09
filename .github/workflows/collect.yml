@@ -39,6 +39,7 @@ jobs:
       - name: 수집 실행
         env:
           PYTHONIOENCODING: utf-8
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}   # 저장소 Settings > Secrets and variables > Actions 에 넣은 키
           SOURCES: ${{ inputs.sources }}
         run: |
           # 출처 이름(영문 소문자·숫자)만 넘긴다

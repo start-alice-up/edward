@@ -7,6 +7,7 @@
   bea     미 경제분석국    GDP·PCE·무역수지·경상수지
   census  미 인구조사국    소매판매·건설지출·공장주문·주택·내구재 등
   bok     한국은행        금통위 통화정책방향 결정회의
+  dart    금감원 DART     증권신고서(지분증권)로 공모 청약일·공모가·주관사 (오픈API 키 필요)
 BLS(CPI·고용보고서 등)는 자동 접속을 막아 두어서 모으지 않는다.
 
 실행:  python tools/collect.py            (전부)
@@ -17,6 +18,7 @@ BLS(CPI·고용보고서 등)는 자동 접속을 막아 두어서 모으지 않
 자동 실행:  .github/workflows/collect.yml (깃허브에 올리면 매일 06:30 한국시간에 돌고 결과를 커밋)
 """
 import io
+import os
 import json
 import re
 import sys
@@ -265,12 +267,106 @@ def bok():
     return out
 
 
+# ── 금감원 DART 오픈API: 공모주 증권신고서 ──
+# 키는 환경변수 DART_API_KEY (깃허브는 저장소 Secrets) 또는 프로젝트 폴더의 .env 파일에서만 읽는다.
+# 키가 오류 메시지나 결과 파일에 남지 않도록 주의한다.
+def dart_key():
+    k = os.environ.get('DART_API_KEY', '').strip()
+    env = ROOT / '.env'
+    if not k and env.exists():
+        for line in env.read_text(encoding='utf-8').splitlines():
+            if line.strip().startswith('DART_API_KEY'):
+                k = line.split('=', 1)[1].strip().strip('"\'')
+    return k
+
+
+def dart_get(api, **params):
+    key = dart_key()
+    if not key:
+        raise RuntimeError('DART_API_KEY 가 없음 (.env 또는 깃허브 Secrets 에 넣기)')
+    try:
+        r = S.get(f'https://opendart.fss.or.kr/api/{api}.json', params={'crtfc_key': key, **params}, timeout=30)
+        r.raise_for_status()
+        j = r.json()
+    except Exception as e:                       # 오류 문구에 들어간 키 지우기
+        raise RuntimeError(f'{api}: {type(e).__name__}: {str(e).replace(key, "***")}') from None
+    if j.get('status') not in ('000', '013'):    # 013 = 조회된 데이터 없음
+        raise RuntimeError(f'{api}: {j.get("status")} {j.get("message")}')
+    return j
+
+
+def _dates(txt, year=None):
+    """'2026년 12월 15일 ~ 2026년 12월 16일', '2026.12.15~12.16' 같은 표기에서 날짜들을 뽑는다."""
+    out = []
+    for y, m, d in re.findall(r'(?:(\d{4})\s*[년.\-/]\s*)?(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?', txt or ''):
+        y = int(y) if y else (out[-1].year if out else year)
+        if not y:
+            continue
+        try:
+            out.append(dt.date(y, int(m), int(d)))
+        except ValueError:
+            pass
+    return out
+
+
+def dart():
+    bgn = (TODAY - dt.timedelta(days=89)).strftime('%Y%m%d')     # 회사 지정 없이는 3개월까지만 검색된다
+    end = TODAY.strftime('%Y%m%d')
+    filings, page = [], 1
+    while True:                                  # 비상장 법인(E)의 증권신고서(지분증권) = 공모주
+        j = dart_get('list', bgn_de=bgn, end_de=end, pblntf_detail_ty='C001', corp_cls='E', page_no=page, page_count=100)
+        filings += j.get('list', [])
+        if page >= int(j.get('total_page') or 1):
+            break
+        page += 1
+    corps = {}
+    for f in sorted(filings, key=lambda f: f['rcept_no']):
+        c = corps.setdefault(f['corp_code'], {'name': f['corp_name'], 'reports': []})
+        c['reports'].append(f)
+    subs = []
+    for code, c in corps.items():
+        last = c['reports'][-1]
+        if '철' in (last.get('rm') or '') or '철회' in last['report_nm']:
+            continue
+        j = dart_get('estkRs', corp_code=code, bgn_de=bgn, end_de=end)
+        g = {x.get('title'): x.get('list', []) for x in j.get('group', [])}
+        gen = sorted(g.get('일반사항', []), key=lambda x: x['rcept_no'])
+        if not gen:
+            continue
+        rno = gen[-1]['rcept_no']                # 가장 최근 신고서(정정 포함) 기준
+        days = _dates(gen[-1].get('sbd'), int(rno[:4]))
+        if not days:
+            continue
+        kinds = [x for x in g.get('증권의종류', []) if x['rcept_no'] == rno] or g.get('증권의종류', [])
+        stock = next((x for x in kinds if '보통' in (x.get('stksen') or '')), kinds[0] if kinds else {})
+        und = [x for x in g.get('인수인정보', []) if x['rcept_no'] == rno] or g.get('인수인정보', [])
+        lead = []
+        for x in und:
+            if '대표' in (x.get('actsen') or '') and x.get('actnmn') not in lead:
+                lead.append(x['actnmn'])
+        if not lead:
+            lead = list(dict.fromkeys(x['actnmn'] for x in und if x.get('actnmn')))
+        num = lambda v: int(re.sub(r'[^\d]', '', v or '') or 0)
+        pay, asg = _dates(gen[-1].get('pymd'), days[0].year), _dates(gen[-1].get('asand'), days[0].year)
+        subs.append({
+            'name': c['name'], 'corp_code': code, 's': days[0].isoformat(), 'e': days[-1].isoformat(),
+            'price': num(stock.get('slprc')), 'fixed': any('발행조건확정' in r['report_nm'] for r in c['reports']),
+            'shares': num(stock.get('stkcnt')), 'total': num(stock.get('slta')), 'method': stock.get('slmthn') or '',
+            'lead': lead, 'pay': pay[0].isoformat() if pay else '', 'alloc': asg[0].isoformat() if asg else '',
+            'rcept_no': rno, 'filed': c['reports'][0]['rcept_dt'], 'updated': last['rcept_dt'],
+            'reports': [{'no': r['rcept_no'], 'nm': re.sub(r'\s+', ' ', r['report_nm']).strip(), 'dt': r['rcept_dt']} for r in c['reports']][-6:],
+        })
+    subs.sort(key=lambda x: (x['s'], x['name']))
+    return [], {'dart_subs': subs}
+
+
 SOURCES = {
     'ksd': ('한국예탁결제원 의무보유 해제', 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release', ksd),
     'i38': ('38커뮤니케이션 신규상장', 'https://www.38.co.kr/html/fund/index.htm?o=nw', i38),
     'fomc': ('미 연준 FOMC', 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm', fomc),
     'bea': ('미 경제분석국(BEA)', 'https://www.bea.gov/news/schedule/full', bea),
     'census': ('미 인구조사국(Census)', 'https://www.census.gov/economic-indicators/calendar-listview.html', census),
+    'dart': ('금감원 DART 증권신고서', 'https://dart.fss.or.kr/dsab007/main.do', dart),
     'bok': ('한국은행 금통위', 'https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755', bok),
 }
 
@@ -293,8 +389,9 @@ def main(argv):
                     seen.add((x['d'], x['t'])); uniq.append(x)
             items += uniq
             if ext: extra.update(ext)
-            sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': len(uniq), 'at': now}
-            print(f'  ✓ {label}: {len(uniq)}건')
+            n = len(uniq) or sum(len(v) for v in (ext or {}).values() if isinstance(v, list))
+            sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': n, 'at': now}
+            print(f'  ✓ {label}: {n}건')
         except Exception as e:                       # 실패한 출처는 지난 결과 유지
             items += [x for x in old.get('items', []) if x.get('src') == sid]
             prev = old.get('sources', {}).get(sid, {})
