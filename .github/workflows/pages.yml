@@ -1,0 +1,43 @@
+# 사이트를 GitHub Pages 에 올린다.
+# 언제: main 에 push 할 때, 매일 "일정 수집"이 끝났을 때, 손으로 돌릴 때(Actions > 사이트 배포 > Run workflow)
+# 처음 한 번: 저장소 Settings > Pages > Build and deployment > Source 를 "GitHub Actions" 로.
+name: 사이트 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ['일정 수집']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main            # 수집 직후에도 방금 커밋된 최신 데이터로
+      - name: 올릴 파일만 모으기
+        run: |
+          mkdir _site
+          cp -r index.html css js img logos data _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
