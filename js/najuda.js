@@ -56,5 +56,20 @@ const Najuda = (() => {
     ownAt = Date.now();
     return own;
   }
-  return { load, loadOwn, meta, get data() { return mem; } };
+  // 수출입 데이터: 원본이 따로 두는 exp.json (관세청 품목별 월간 수출액). 실패하면 data/exp.json 스냅샷
+  let exp = null, expAt = 0;
+  async function loadExp() {
+    if (exp && Date.now() - expAt < TTL) return exp;
+    try {
+      const r = await fetch(SRC + 'exp.json?t=' + Math.floor(Date.now() / 3600000), { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      exp = await r.json(); exp._src = 'site';
+    } catch (e) {
+      console.warn('[najuda] exp.json 을 못 받음, 스냅샷 사용:', e.message);
+      exp = await (await fetch('data/exp.json')).json(); exp._src = 'snapshot';
+    }
+    expAt = Date.now();
+    return exp;
+  }
+  return { load, loadOwn, loadExp, meta, get data() { return mem; } };
 })();
