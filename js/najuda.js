@@ -44,5 +44,17 @@ const Najuda = (() => {
   }
 
   const meta = { t: 0, src: '' };
-  return { load, meta, get data() { return mem; } };
+
+  // 직접 수집한 일정 (python tools/collect.py 가 만드는 data/collected.json). 없으면 null
+  let own = null, ownAt = 0;
+  async function loadOwn() {
+    if (own && Date.now() - ownAt < 5 * 60 * 1000) return own;
+    try {
+      const r = await fetch('data/collected.json', { cache: 'no-store' });
+      own = r.ok ? await r.json() : null;
+    } catch (e) { own = null; }
+    ownAt = Date.now();
+    return own;
+  }
+  return { load, loadOwn, meta, get data() { return mem; } };
 })();

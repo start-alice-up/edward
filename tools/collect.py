@@ -1,0 +1,308 @@
+"""마켓노트 일정 수집기: 공식 출처에서 직접 일정을 받아 data/collected.json 을 만든다.
+
+나주다 증시노트가 출처로 적어 둔 기관 중, 자동으로 받을 수 있는 곳만 모은다.
+  ksd     한국예탁결제원  월간 「의무보유등록 해제 예정」 보도자료(PDF 붙임 표)
+  i38     38커뮤니케이션  신규상장 일정 (+ 공모청약 일정은 따로 저장)
+  fomc    미 연방준비제도  FOMC 회의·의사록
+  bea     미 경제분석국    GDP·PCE·무역수지·경상수지
+  census  미 인구조사국    소매판매·건설지출·공장주문·주택·내구재 등
+  bok     한국은행        금통위 통화정책방향 결정회의
+BLS(CPI·고용보고서 등)는 자동 접속을 막아 두어서 모으지 않는다.
+
+실행:  python tools/collect.py            (전부)
+       python tools/collect.py ksd fomc   (일부만)
+한 출처가 실패하면 그 출처는 지난번 결과를 그대로 두고 나머지만 바꾼다.
+"""
+import io
+import json
+import re
+import sys
+import datetime as dt
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+from bs4 import BeautifulSoup
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / 'data' / 'collected.json'
+KST, ET = ZoneInfo('Asia/Seoul'), ZoneInfo('America/New_York')
+# 개인용 수집기임을 그대로 밝힌다 (브라우저인 척하지 않음)
+S = requests.Session()
+S.headers['User-Agent'] = 'MarketNote-personal-collector/1.0 (personal, non-commercial)'
+
+
+class _OldTLS(requests.adapters.HTTPAdapter):
+    """38커뮤니케이션 서버는 오래된 TLS 암호 방식만 받는다. 그 사이트에만 허용 수준을 한 단계 낮춘다."""
+    def init_poolmanager(self, *a, **kw):
+        import ssl
+        ctx = ssl.create_default_context()
+        ctx.set_ciphers('DEFAULT:@SECLEVEL=1')
+        kw['ssl_context'] = ctx
+        return super().init_poolmanager(*a, **kw)
+
+
+S.mount('https://www.38.co.kr/', _OldTLS())
+
+TODAY = dt.datetime.now(KST).date()
+KEEP_FROM = TODAY - dt.timedelta(days=45)      # 지난 일정은 45일까지만
+KEEP_TO = TODAY + dt.timedelta(days=200)
+MONTHS_EN = {m: i for i, m in enumerate(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+                                         'September', 'October', 'November', 'December'], 1)}
+MON3 = {k[:3]: v for k, v in MONTHS_EN.items()}
+
+
+def get(url, **kw):
+    r = S.get(url, timeout=40, **kw)
+    r.raise_for_status()
+    return r
+
+
+def soup(url, enc=None, **kw):
+    r = get(url, **kw)
+    return BeautifulSoup(r.content.decode(enc) if enc else r.text, 'html.parser')
+
+
+def item(day, t, c, key, h=0):
+    """day: date (발표 기관 현지 날짜 — 원본처럼 그 날짜 칸에 둔다), key: 원본과 겹침 판단용 정규식"""
+    return {'d': day.isoformat(), 't': t, 'h': h, 'c': c, 'key': key}
+
+
+def et_kst(day, hm):
+    """미 동부 날짜 + '8:30 AM' → 한국시간 datetime"""
+    t = dt.datetime.strptime(hm.replace('.', '').upper(), '%I:%M %p').time()
+    return dt.datetime.combine(day, t, ET).astimezone(KST)
+
+
+def kst_tag(k):
+    return f'({k.day}일 {k:%H:%M})'
+
+
+# ── 한국예탁결제원: 의무보유등록 해제 예정 ──
+def ksd():
+    api = 'https://www.ksd.or.kr/ko/api'
+    lst = get(f'{api}/content', params={'menuId': 'KR_ABT_070200', 'pageIndex': 1, 'pageUnit': 40}).json()['body']['list']
+    out = []
+    for p in lst:
+        m = re.search(r'(\d{4})년\s*(\d{1,2})월 의무보유등록 해제 예정', p['bbsSj'])
+        if not m:
+            continue
+        y, mon = int(m[1]), int(m[2])
+        if dt.date(y, mon, 28) < KEEP_FROM:
+            continue
+        files = get(f'{api}/content/attach/{p["atchFileId"]}', params={'fileStreCours': 'KR_NOT_000003'}).json()['body']['list']
+        f = next((x for x in files if x['fileExtsn'].lower() == '.pdf'), None)
+        if not f:
+            continue
+        from pypdf import PdfReader
+        pdf = get(f'{api}/download/attach', params=f).content
+        text = '\n'.join(pg.extract_text() or '' for pg in PdfReader(io.BytesIO(pdf)).pages)
+        pub = dt.datetime.strptime(p['frstRegistPnttm'][:8], '%Y%m%d').date()
+        base = re.search(r'작성기준일\s*:\s*[’\']?(\d{2})\.(\d{1,2})\.(\d{1,2})', text)
+        base_s = f'{int(base[2])}.{int(base[3])}' if base else ''
+        src = f'한국예탁결제원 「{y}년 {mon}월 의무보유등록 해제 예정」 보도자료({pub:%Y.%m.%d}, 작성기준일 {base_s})'
+        body = text[text.find('붙'):]
+        parts = body.split('합계')            # 첫 표 = 유가증권시장, 둘째 = 코스닥시장
+        for market, blk in zip(['유가증권', '코스닥'], parts[:2]):
+            blk = re.sub(r'\(단위:\s*주\)|-\d+-|\n', '', blk)
+            # 열이 붙어 나온다: '12.1.브릴스777,017712.1.에이텀…' → 비율 뒤에 다음 행의 '해제월.' 이 오는 것으로 나눈다
+            for r in re.finditer(rf'({mon})\.(\d{{1,2}})\.\s*([^\d]*?)\s*(\d{{1,3}}(?:,\d{{3}})+|\d{{1,3}})(\d{{1,3}}|-)(?={mon}\.\d{{1,2}}\.|$|\s)', blk):
+                mm, dd, name, sh, pct = int(r[1]), int(r[2]), r[3].strip(), r[4], r[5]
+                if mm != mon:
+                    continue
+                day = dt.date(y, mm, dd)
+                nm = name or '(종목명 인식 실패)'
+                pc = '0.5% 미만' if pct == '-' else f'{pct}%'
+                out.append(item(day, f'{nm} 보호예수 해제',
+                                f'- {nm}({market}) 의무보유등록 {sh}주({pc})가 {dd}일 해제될 예정.\n- 출처 : {src}',
+                                re.escape(nm) + '.*보호예수' if name else f'보호예수.*{sh}'))
+    return out
+
+
+# ── 38커뮤니케이션: 신규상장 (+ 공모청약) ──
+def i38():
+    clean = lambda n: re.sub(r'\s*\(구\..*?\)', '', n).strip()
+    rows = lambda s: [[x.get_text(' ', strip=True) for x in r.find_all('td')] for r in s.find_all('tr') if not r.find('table')]
+    subs, lead = [], {}
+    for c in rows(soup('https://www.38.co.kr/html/fund/index.htm?o=k', 'euc-kr')):
+        if len(c) >= 6 and re.match(r'20\d\d\.\d\d\.\d\d~\d\d\.\d\d$', c[1]):
+            s, e = c[1].split('~')
+            sd = dt.datetime.strptime(s, '%Y.%m.%d').date()
+            ed = dt.date(sd.year + (1 if int(e[:2]) < sd.month else 0), int(e[:2]), int(e[3:]))
+            n = clean(c[0]); lead[n] = c[5]
+            subs.append({'name': n, 's': sd.isoformat(), 'e': ed.isoformat(), 'price': c[2], 'band': c[3], 'comp': c[4], 'lead': c[5]})
+    out = []
+    for c in rows(soup('https://www.38.co.kr/html/fund/index.htm?o=nw', 'euc-kr')):
+        if len(c) >= 5 and re.match(r'20\d\d/\d\d/\d\d$', c[1]):
+            day = dt.datetime.strptime(c[1], '%Y/%m/%d').date()
+            n = clean(c[0])
+            lines = [f'- {n}이(가) {day.day}일 신규 상장할 예정.']
+            if lead.get(n): lines.append(f'- 주관사 : {lead[n]}')
+            if c[4] not in ('', '-'): lines.append(f'- 공모가 : {c[4]}원')
+            lines.append('- 출처 : 38커뮤니케이션 신규상장 일정')
+            out.append(item(day, f'{n} 신규 상장', '\n'.join(lines), re.escape(n) + '.*상장', 1))
+    return out, {'subs': subs}
+
+
+# ── 미 연준: FOMC ──
+def fomc():
+    s = soup('https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm')
+    out = []
+    for p in s.select('.panel'):
+        y = re.search(r'(20\d\d) FOMC Meetings', p.get_text(' '))
+        if not y:
+            continue
+        y = int(y[1])
+        for mt in p.select('.fomc-meeting'):
+            mon = mt.select_one('.fomc-meeting__month').get_text(strip=True)
+            dates = mt.select_one('.fomc-meeting__date').get_text(' ', strip=True)
+            dm = re.match(r'(\d+)\s*-\s*(\d+)(\*?)', dates)
+            if not dm or 'notation' in dates.lower() or 'unscheduled' in dates.lower():
+                continue
+            m1 = MON3[mon.split('/')[0][:3]]
+            m2 = MON3[mon.split('/')[-1][:3]]
+            d1, d2, sep = int(dm[1]), int(dm[2]), dm[3] == '*'
+            dec = dt.date(y, m2, d2)
+            k = et_kst(dec, '2:00 PM')
+            out.append(item(dec, f'美) FOMC 기준금리 결정{"·경제전망" if sep else ""} {kst_tag(k)}',
+                            f'- FOMC {m1}월 {d1}~{d2}일 회의 결과(성명서){", 경제전망(SEP)·점도표" if sep else ""} 발표, 30분 뒤 의장 기자회견.\n'
+                            f'- 발표 : {dec.day}일 14:00(미 동부) = 한국시간 {k.day}일 {k:%H:%M}\n- 출처 : 미 연방준비제도 FOMC 일정',
+                            r'FOMC.*(결정|발표)', 1))
+            rel = re.search(r'Released (\w+) (\d+), (\d{4})', mt.get_text(' '))
+            md = dt.date(int(rel[3]), MONTHS_EN[rel[1]], int(rel[2])) if rel else dec + dt.timedelta(days=21)
+            k = et_kst(md, '2:00 PM')
+            out.append(item(md, f'美) FOMC {m1}월 회의 의사록 {kst_tag(k)}',
+                            f'- {m1}월 {d1}~{d2}일 회의 의사록 공개(결정 3주 뒤 공개 원칙).\n'
+                            f'- 발표 : {md.day}일 14:00(미 동부) = 한국시간 {k.day}일 {k:%H:%M}\n- 출처 : 미 연방준비제도 FOMC 일정',
+                            r'FOMC.*의사록'))
+    return out
+
+
+# ── 미 경제분석국 ──
+def bea():
+    s = soup('https://www.bea.gov/news/schedule/full')
+    year = None
+    out = []
+    for tr in s.select('table tr'):
+        c = [x.get_text(' ', strip=True) for x in tr.find_all(['td', 'th'])]
+        if not c:
+            continue
+        y = re.match(r'Year (\d{4})', c[0])
+        if y:
+            year = int(y[1]); continue
+        m = re.match(r'(\w+) (\d+) (\d+:\d+ [AP]M)', c[0])
+        if not (m and year and len(c) >= 3):
+            continue
+        day = dt.date(year, MONTHS_EN[m[1]], int(m[2]))
+        k, name = et_kst(day, m[3]), c[2]           # 열: 날짜·시각 | 'News' | 발표명 | 'View'
+        q = re.search(r'(\d)(?:st|nd|rd|th) Quarter', name)
+        mo = re.search(r'(' + '|'.join(MONTHS_EN) + r')(?= \d{4})', name)   # "October and November 2025" → 마지막 달
+        if name.startswith(('GDP', 'Gross Domestic Product')):
+            est = '속보치' if 'Advance' in name else '잠정치' if re.search('Second|Updated', name) else '확정치' if 'Third' in name else ''
+            if not (q and est):                     # 주·산업별 GDP 등 다른 보고서는 빼기
+                continue
+            t, h, key, desc = f'{q[1] if q else ""}분기 GDP {est}', 1, r'GDP', f'미 경제분석국(BEA) {q[1] if q else ""}분기 GDP {est} 발표.'
+        elif name.startswith('Personal Income and Outlays'):
+            mm = MONTHS_EN[mo[1]] if mo else ''
+            t, h, key, desc = f'{mm}월 개인소비지출(PCE) 물가', 1, r'PCE|개인소득', f'미 경제분석국(BEA) {mm}월 개인소득·지출 및 PCE 물가 발표.'
+        elif name.startswith('U.S. International Trade in Goods and Services'):
+            mm = MONTHS_EN[mo[1]] if mo else ''
+            t, h, key, desc = f'{mm}월 무역수지', 0, r'무역수지', f'미 상무부(인구조사국·경제분석국) {mm}월 상품·서비스 무역수지 발표.'
+        elif name.startswith('U.S. International Transactions'):
+            t, h, key, desc = f'{q[1] if q else ""}분기 경상수지', 0, r'경상수지', f'미 경제분석국(BEA) {q[1] if q else ""}분기 국제수지(경상수지) 발표.'
+        else:
+            continue
+        out.append(item(day, f'美) {t} {kst_tag(k)}', f'- {desc}\n- 발표 : 한국시간 {k.day}일 {k:%H:%M}\n- 출처 : 미 경제분석국(BEA) 발표 일정', key, h))
+    return out
+
+
+# ── 미 인구조사국 ──
+CENSUS = [
+    (r'^Construction Spending', '건설지출', r'건설지출', 0),
+    (r"^Full Report - Manufacturers' Shipments", '공장주문', r'공장주문', 0),
+    (r'^Monthly Wholesale Trade', '도매재고', r'도매재고', 0),
+    (r'^Advance Monthly Sales for Retail', '소매판매', r'소매판매', 1),
+    (r'^Manufacturing and Trade', '기업재고', r'기업재고', 0),
+    (r'^New Residential Construction', '주택착공, 건축허가', r'주택착공|건축허가', 0),
+    (r'^New Residential Sales', '신규주택판매', r'신규주택', 0),
+    (r'^Advance Report on Durable Goods', '내구재주문', r'내구재', 0),
+]
+
+
+def census():
+    s = soup('https://www.census.gov/economic-indicators/calendar-listview.html')
+    out = []
+    for tr in s.select('table tr'):
+        c = [re.sub(r'\s+', ' ', x.get_text(' ', strip=True)) for x in tr.find_all('td')]
+        if len(c) < 4:
+            continue
+        rule = next((r for r in CENSUS if re.search(r[0], c[0])), None)
+        dm = re.match(r'(\w+) (\d+), (\d{4})', c[1])
+        if not (rule and dm):
+            continue
+        day = dt.date(int(dm[3]), MONTHS_EN[dm[1]], int(dm[2]))
+        k = et_kst(day, c[2])
+        pm = re.match(r'(\w+) \d{4}', c[3])
+        mm = MONTHS_EN.get(pm[1], '') if pm else ''
+        out.append(item(day, f'美) {mm}월 {rule[1]} {kst_tag(k)}',
+                        f'- 미 상무부 인구조사국 {mm}월 {rule[1]} 발표.\n- 발표 : 한국시간 {k.day}일 {k:%H:%M}\n- 출처 : 미 인구조사국(Census) 발표 일정',
+                        rule[2], rule[3]))
+    return out
+
+
+# ── 한국은행 금통위 ──
+def bok():
+    out = []
+    for y in (TODAY.year, TODAY.year + 1):
+        s = soup('https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do', params={'mtgSe': 'A', 'menuNo': '200755', 'pYear': y})
+        for d in re.findall(r'(\d{2})월 (\d{2})일\([월화수목금토일]\)', s.get_text(' ')):
+            day = dt.date(y, int(d[0]), int(d[1]))
+            out.append(item(day, '한국은행 기준금리 결정 (금통위)',
+                            '- 한국은행 금융통화위원회 통화정책방향 결정회의.\n- 출처 : 한국은행 금통위 일정', r'기준금리 결정|금통위', 1))
+    return out
+
+
+SOURCES = {
+    'ksd': ('한국예탁결제원 의무보유 해제', 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release', ksd),
+    'i38': ('38커뮤니케이션 신규상장', 'https://www.38.co.kr/html/fund/index.htm?o=nw', i38),
+    'fomc': ('미 연준 FOMC', 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm', fomc),
+    'bea': ('미 경제분석국(BEA)', 'https://www.bea.gov/news/schedule/full', bea),
+    'census': ('미 인구조사국(Census)', 'https://www.census.gov/economic-indicators/calendar-listview.html', census),
+    'bok': ('한국은행 금통위', 'https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755', bok),
+}
+
+
+def main(argv):
+    only = [a for a in argv if a in SOURCES] or list(SOURCES)
+    old = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else {'sources': {}, 'items': [], 'extra': {}}
+    items = [x for x in old.get('items', []) if x.get('src') not in only]
+    sources, extra = old.get('sources', {}), old.get('extra', {})
+    now = dt.datetime.now(KST).strftime('%Y-%m-%d %H:%M')
+    for sid in only:
+        label, url, fn = SOURCES[sid]
+        try:
+            res = fn()
+            got, ext = res if isinstance(res, tuple) else (res, None)
+            got = [dict(x, src=sid) for x in got if KEEP_FROM.isoformat() <= x['d'] <= KEEP_TO.isoformat()]
+            seen, uniq = set(), []
+            for x in got:
+                if (x['d'], x['t']) not in seen:
+                    seen.add((x['d'], x['t'])); uniq.append(x)
+            items += uniq
+            if ext: extra.update(ext)
+            sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': len(uniq), 'at': now}
+            print(f'  ✓ {label}: {len(uniq)}건')
+        except Exception as e:                       # 실패한 출처는 지난 결과 유지
+            items += [x for x in old.get('items', []) if x.get('src') == sid]
+            prev = old.get('sources', {}).get(sid, {})
+            sources[sid] = {**prev, 'label': label, 'url': url, 'ok': False, 'err': f'{type(e).__name__}: {e}'[:200], 'tried': now}
+            print(f'  ✗ {label}: {type(e).__name__}: {e}')
+    items.sort(key=lambda x: (x['d'], x['src'], x['t']))
+    OUT.write_text(json.dumps({'generated': now, 'sources': sources, 'items': items, 'extra': extra},
+                              ensure_ascii=False, indent=1), encoding='utf-8')
+    print(f'→ {OUT.relative_to(ROOT)}: 일정 {len(items)}건')
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    main(sys.argv[1:])

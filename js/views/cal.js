@@ -63,6 +63,7 @@
   const wSub = c => { const l = (c || '').split('\n').map(x => x.replace(/^-\s*/, '').trim()).filter(x => x && !/^출처/.test(x)); return l.length ? l[0] : ''; };
 
   // ── 상태 ──
+  let OWN = null;
   let DATA = null, MKEYS = [], cur, YEAR, MONTH, FIRST_DOW, LAST, byDay = {};
   let filter = 'all', query = '', sel = null;
   let WMODE = 'm';
@@ -85,6 +86,7 @@
     if (filter === 'ipo' && !isIpo(it.t)) return false;
     if (filter === 'earn' && !isEarn(it.t)) return false;
     if (filter === 'global' && !isGlobal(it.t)) return false;
+    if (filter === 'own' && !it.own && !it.ver) return false;
     if (query && !(it.t + it.c).toLowerCase().includes(query)) return false;
     return true;
   }
@@ -94,15 +96,34 @@
     FIRST_DOW = new Date(Date.UTC(YEAR, MONTH - 1, 1)).getUTCDay();
     LAST = new Date(Date.UTC(YEAR, MONTH, 0)).getUTCDate();
     byDay = {};
-    const M = DATA.months[k];
+    const M = DATA.months[k] || { D: [], C: [] };
     M.D.forEach(([label, items]) => {
       byDay[parseInt(label)] = { label, items: items.filter(([t]) => keepEv(t)).map(([t, h, ci]) => ({ t, h: !!h, c: M.C[ci] || '' })) };
     });
+    mergeOwn(k);
     $('.mlabel').textContent = `${YEAR}.${String(MONTH).padStart(2, '0')}`;
     $('.msel select').value = k;
     $('[data-a=prev]').disabled = MKEYS.indexOf(k) === 0;
     $('[data-a=next]').disabled = MKEYS.indexOf(k) === MKEYS.length - 1;
   }
+
+  // 직접 수집한 일정 합치기: 원본에 같은 일정(앞뒤 하루 안, key 정규식)이 있으면 그 일정에 '공식 확인' 표시만,
+  // 없으면 새 일정으로 넣는다
+  function mergeOwn(k) {
+    if (!OWN) return;
+    const label = s => (OWN.sources[s] || {}).label || s;
+    OWN.items.forEach(x => {
+      if (x.d.slice(0, 7) !== k) return;
+      const d = +x.d.slice(8), re = new RegExp(x.key);
+      const near = [d, d - 1, d + 1].flatMap(n => byDay[n] ? byDay[n].items : []);
+      const hit = near.find(it => !it.own && re.test(it.t + ' ' + it.c));
+      if (hit) { hit.ver = label(x.src); return; }
+      if (!keepEv(x.t)) return;
+      (byDay[d] = byDay[d] || { label: '', items: [] }).items.push({ t: x.t, h: !!x.h, c: x.c, own: label(x.src) });
+    });
+  }
+  const ownTag = it => it.own ? `<span class="tag own" title="${esc(it.own)}에서 직접 수집">직접수집</span>` : '';
+  const verMark = it => it.ver ? `<span class="ver" title="${esc(it.ver)}에서 직접 받은 일정과 일치">✓</span>` : '';
 
   // 출처 바로가기: 첫 번째 링크를 제목 줄에서 바로 연다
   const goBtn = it => { const l = Src.links(it.t, it.c)[0]; return l ? `<a class="go" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.label)}${l.guess ? ' (추정)' : ''}">출처 ↗</a>` : ''; };
@@ -154,8 +175,8 @@
         return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}<pre>${esc(o.text)}</pre>${photo}${Src.html(it.t, it.c, esc)}</div></div>`;
       }
       const go = goBtn(it), body = `<div class="c">${esc(it.c)}${Src.html(it.t, it.c, esc)}</div>`;
-      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span><b>${ttl(it.t)}</b>${go}</div>${body}</div>`;
-      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}<b>${ttl(it.t)}</b>${go}</div>${body}</div>`;
+      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span>${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b>${go}</div>${body}</div>`;
+      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b>${go}</div>${body}</div>`;
     }).join('');
   }
 
@@ -202,7 +223,7 @@
       const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || key(a).localeCompare(key(b)) || b.h - a.h);
       const rows = sorted.map(it => {
         const tm = wTime(it.t, d), k = ipoKey(it.t), sub = k ? '' : wSub(it.c);
-        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}<b>${ttl(wClean(it.t))}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span>${goBtn(it)}<span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}${Src.html(it.t, it.c, esc)}</div></div>`;
+        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}${ownTag(it)}<b>${ttl(wClean(it.t))}${verMark(it)}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span>${goBtn(it)}<span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}${Src.html(it.t, it.c, esc)}</div></div>`;
       }).join('');
       const hb = hbHtml(hl);
       h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">해당 조건의 일정이 없어요.</div>'}</div></div>`;
@@ -231,13 +252,30 @@
   function useData(d) {
     const first = !DATA;
     DATA = d;
-    MKEYS = Object.keys(DATA.months).sort();
+    // 원본 달 + 직접 수집으로만 있는 달
+    const first0 = Object.keys(DATA.months).sort()[0] || '';
+    MKEYS = [...new Set([...Object.keys(DATA.months), ...(OWN ? OWN.items.map(x => x.d.slice(0, 7)).filter(k => k >= first0) : [])])].sort();
     $('.msel select').innerHTML = MKEYS.map(k => `<option value="${k}">${k.replace('-', '.')}</option>`).join('');
     setToday();
     if (first || !MKEYS.includes(cur)) goMonth(MKEYS.includes(todayKey) ? todayKey : MKEYS[0]);
     else { const s = sel; loadMonth(cur); select(Math.min(s, LAST)); }
+    paintSrc();
+  }
+
+  function paintSrc() {
+    const hm = t => `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
     const t = Najuda.meta.t ? new Date(Najuda.meta.t) : null;
-    $('.cv-src').textContent = Najuda.meta.src === 'snapshot' ? '저장된 스냅샷 데이터' : t ? `데이터 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 받음` : '';
+    const a = Najuda.meta.src === 'snapshot' ? '원본: 저장된 스냅샷' : t ? `원본 ${hm(t)}` : '';
+    let b = '', tip = '';
+    if (OWN) {
+      const S = Object.values(OWN.sources), ok = S.filter(s => s.ok).length;
+      b = ` · 직접 수집 ${OWN.generated.slice(5).replace('-', '/')} (${ok}/${S.length}곳)`;
+      tip = S.map(s => `${s.ok ? '✓' : '✗'} ${s.label}${s.ok ? ` ${s.n}건` : ` — ${s.err}`}`).join('\n');
+    } else tip = '직접 수집 데이터 없음: python tools/collect.py 를 실행하면 생깁니다';
+    const el = $('.cv-src');
+    el.textContent = a + b;
+    el.title = tip;
+    el.classList.toggle('warn', !!OWN && Object.values(OWN.sources).some(s => !s.ok));
   }
 
   function mount(el) {
@@ -251,6 +289,7 @@
         <button class="chip" data-f="ipo" type="button">상장·공모</button>
         <button class="chip" data-f="earn" type="button">실적</button>
         <button class="chip" data-f="global" type="button">해외</button>
+        <button class="chip ownchip" data-f="own" type="button" title="공식 출처에서 직접 받은 일정, 원본과 일치 확인된 일정">직접수집</button>
         <span class="cv-src"></span>
       </div>
       <div class="cv-main">
@@ -300,7 +339,9 @@
     });
     $('.wlist').addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('.wrow'); if (r) r.classList.toggle('open'); });
     setWMode(WMODE);
-    Najuda.load().then(useData).catch(err => { $('.dayTitle').textContent = '일정을 불러오지 못했어요'; console.error(err); });
+    Promise.all([Najuda.load(), Najuda.loadOwn()])
+      .then(([d, o]) => { OWN = o; useData(d); })
+      .catch(err => { $('.dayTitle').textContent = '일정을 불러오지 못했어요'; console.error(err); });
   }
 
   let timer = null;
@@ -311,7 +352,11 @@
       const was = cur === todayKey && sel === today.d, prev = todayKey + today.d;
       setToday();
       if (prev !== todayKey + today.d && was && MKEYS.includes(todayKey)) goMonth(todayKey, today.d);
-      Najuda.load().then(d => { if (d !== DATA) useData(d); });
+      Promise.all([Najuda.load(), Najuda.loadOwn()]).then(([d, o]) => {
+        const ownChanged = (o && o.generated) !== (OWN && OWN.generated);
+        OWN = o;
+        if (d !== DATA || ownChanged) useData(d);
+      });
     };
     tick();
     timer = setInterval(tick, 60000);
