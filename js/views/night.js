@@ -54,6 +54,30 @@ function makeCharts(sess) {
     } catch (e) {}
   })();
 
+  /* 원본 보정값 자동 동기화: 원본은 날마다 '주간 선물 종가 ÷ 15:45 KR200'(FUT_ADJ_LOG)과 당일 보정(day_adj/night_adj.json)을
+   * 페이지에 적어 둔다. 종가를 직접 넣지 않은 기기(처음 여는 휴대폰 등)에서도 원본과 같은 기준가가 나오도록 30분마다 받아 둔다.
+   * 직접 넣은 종가·보정이 있으면 그것이 먼저. */
+  const ORIG_KEY = 'mn-orig-adj', ADJ_FILE = { day: 'day_adj.json', night: 'night_adj.json' }[sess.id];
+  const origSync = (async () => {
+    const o = load(ORIG_KEY, {});
+    if (o.t && Date.now() - o.t < 30 * MIN && (!ADJ_FILE || o[sess.id])) return;
+    const B = 'https://najudastocknote.com/', q = '?t=' + Math.floor(Date.now() / 60000);
+    try {
+      const [h, j] = await Promise.all([
+        fetch(B + 'day.html' + q, { cache: 'no-store' }).then(r => r.ok ? r.text() : ''),
+        ADJ_FILE ? fetch(B + ADJ_FILE + q, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+      ]);
+      const log = {}; for (const m of h.matchAll(/\['(\d{4}-\d\d-\d\d)',\s*([\d.]+)\]/g)) if (+m[2] > 0.95 && +m[2] < 1.05) log[m[1]] = +m[2];
+      const n = load(ORIG_KEY, {});
+      if (Object.keys(log).length) n.log = log;
+      if (j) n[sess.id] = { day: j.day, b: +j.b || 0, a: +j.a || 0 };
+      n.t = Date.now(); save(ORIG_KEY, n);
+    } catch (e) {}
+  })();
+  const origAdj = day => { const L = load(ORIG_KEY, {}).log || {}, ks = Object.keys(L).sort(); return L[day] || (ks.length ? L[ks[ks.length - 1]] : 1); };
+  const origB = day => { const x = load(ORIG_KEY, {})[sess.id]; return x && x.day === day ? Math.max(-0.005, Math.min(0.005, x.b)) : 0; };
+  const nightA = () => { const x = load(ORIG_KEY, {})[sess.id], a = x && x.a; return a > 0.99 && a < 1.01 ? a : NIGHT_A; };
+
   const marks = w => sess.marks(w);
   const at = (arr, t) => { let p = null; for (const [x, v] of arr) { if (x <= t) p = v; else break; } return p; };
   const tick = v => Math.round(v / TICK) * TICK;
@@ -64,7 +88,7 @@ function makeCharts(sess) {
     const mv = k ? W_K * Math.log(k / r.k) + (1 - W_K) * m : m;
     const cur = KS.base * Math.exp(mv);
     if (sess.simple) return lim(tick(cur));                       // 주말: 모델 등락만
-    const v = tick((k ? Math.exp((1 - W_LV) * Math.log(cur) + W_LV * Math.log(k * NIGHT_A)) : cur) * Math.exp(KS.b));
+    const v = tick((k ? Math.exp((1 - W_LV) * Math.log(cur) + W_LV * Math.log(k * KS.a)) : cur) * Math.exp(KS.b));
     return lim(v);
   }
   function lim(v) {     // 기준가 ±8% 안으로
@@ -72,6 +96,7 @@ function makeCharts(sess) {
     return Math.min(Math.max(v, dn), up);
   }
   async function initK() {
+    await Promise.race([origSync, new Promise(r => setTimeout(r, 4000))]);
     const now = Date.now(), w = win(now), R = Util.lastKrClose(w.start), RB = R + 15 * MIN, to = Math.min(now, w.end);
     const iv = sess.kIv || '1m';                                    // 주말은 구간이 길어 5분봉
     const [ce, cn, ck] = await Promise.all([E, N, K].map(c => HL.candles(c, iv, R - 30 * MIN, to)));
@@ -79,9 +104,9 @@ function makeCharts(sess) {
     const A = { e: arr(ce), n: arr(cn), k: arr(ck) };
     const ref = { e: at(A.e, RB), n: at(A.n, RB), k: at(A.k, RB) };
     if (!ref.e || !ref.n || !ref.k) throw new Error('기준 시각 시세 없음');
-    const day = Util.kDate(R), fut = futOf(day), adj = fut > 0 ? fut / ref.k : 1;
-    const b = !sess.simple && cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : 0;
-    KS = { win: w, R, day, ref, adj, b, fut, base: ref.k * adj, points: [] };
+    const day = Util.kDate(R), fut = futOf(day), adj = fut > 0 ? fut / ref.k : origAdj(day);
+    const b = sess.simple ? 0 : cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : origB(day);
+    KS = { win: w, R, day, ref, adj, b, fut, a: nightA(), base: ref.k * adj, points: [] };
     for (const [t, v] of A.e) {
       if (t < w.start || t > to) continue;
       const n = at(A.n, t); if (n) KS.points.push([t, est(v, n, at(A.k, t))]);
@@ -152,7 +177,7 @@ function makeCharts(sess) {
     f.elements.ratio.value = ratio();
     if (f.elements.adj) f.elements.adj.value = KS && cfg.adj && cfg.adj.day === KS.day ? cfg.adj.v : '';
     f.querySelector('small').textContent = KS
-      ? `기준일 ${Util.md(KS.R)} · 15:45 KR200 ${KS.ref.k.toFixed(2)} · 선물환산 ${KS.adj.toFixed(5)}${mine ? '' : ' (종가 미입력)'}`
+      ? `기준일 ${Util.md(KS.R)} · 15:45 KR200 ${KS.ref.k.toFixed(2)} · 선물환산 ${KS.adj.toFixed(5)}${mine ? '' : ' (원본 값 자동)'}${KS.b ? ` · 당일 보정 ${(KS.b * 100).toFixed(2)}%` : ''}`
       : '';
   }
   function onSubmit(e) {

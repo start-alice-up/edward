@@ -27,7 +27,7 @@ App.register('home', (() => {
   function build() {
     el.innerHTML = `
       <section class="hero hm-hero">
-        <p class="hero-eyebrow">MARKET NOTE</p>
+        <p class="hero-eyebrow">EDWARD</p>
         <h1 id="hmDate"></h1>
         <p id="hmState"></p>
       </section>

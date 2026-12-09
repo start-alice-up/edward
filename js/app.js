@@ -26,7 +26,7 @@ const App = (() => {
   ];
   const DEFAULT_VIEW = 'home';
   const ORDER_KEY = 'mn-tab-order', SEEN_KEY = 'mn-seen';
-  const SITE = '마켓노트';
+  const SITE = 'Edward';
 
   const byId = Object.fromEntries(VIEWS.map(v => [v.id, v]));
   const handlers = {};      // id -> { mount, show, hide }

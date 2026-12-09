@@ -6,6 +6,7 @@ name: 일정 수집
 on:
   schedule:
     - cron: '30 21 * * *'   # 매일 06:30 (한국시간) = 21:30 UTC
+    - cron: '10 1 * * *'    # 매일 10:10 (한국시간): 미국 시간외 거래가 끝난 값으로 미국 테마만 다시
   workflow_dispatch:
     inputs:
       sources:
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +41,7 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           DART_API_KEY: ${{ secrets.DART_API_KEY }}   # 저장소 Settings > Secrets and variables > Actions 에 넣은 키
-          SOURCES: ${{ inputs.sources }}
+          SOURCES: ${{ github.event.schedule == '10 1 * * *' && 'usq' || inputs.sources }}
         run: |
           # 출처 이름(영문 소문자·숫자)만 넘긴다
           ARGS=$(printf '%s' "$SOURCES" | tr -cd 'a-z0-9 ')

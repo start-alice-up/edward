@@ -118,16 +118,23 @@ const makeCal = VIEW => {
       const d = +x.d.slice(8), re = new RegExp(x.key);
       const near = [d, d - 1, d + 1].flatMap(n => byDay[n] ? byDay[n].items : []);
       const hit = near.find(it => !it.own && re.test(it.t + ' ' + it.c));
-      if (hit) { hit.ver = label(x.src); return; }
+      if (hit) { hit.ver = label(x.src); if (x.url && !hit.url) hit.url = x.url; return; }
       if (!keepEv(x.t)) return;
-      (byDay[d] = byDay[d] || { label: '', items: [] }).items.push({ t: x.t, h: !!x.h, c: x.c, own: label(x.src) });
+      (byDay[d] = byDay[d] || { label: '', items: [] }).items.push({ t: x.t, h: !!x.h, c: x.c, own: label(x.src), url: x.url });
     });
   }
   const ownTag = it => it.own ? `<span class="tag own" title="${esc(it.own)}에서 직접 수집">직접수집</span>` : '';
   const verMark = it => it.ver ? `<span class="ver" title="${esc(it.ver)}에서 직접 받은 일정과 일치">✓</span>` : '';
 
-  // 출처 바로가기: 첫 번째 링크를 제목 줄에서 바로 연다
-  const goBtn = it => { const l = Src.links(it.t, it.c)[0]; return l ? `<a class="go" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.label)}${l.guess ? ' (추정)' : ''}">출처 ↗</a>` : ''; };
+  /* 원문: 따로 '출처' 버튼을 두지 않고, 펼친 설명 글 자체를 누르면 그 내용이 실제로 적힌 문서·기사가 열린다.
+   * 무엇을 고르는지는 js/srclinks.js 의 Src.best */
+  const NEWS = () => (OWN && OWN.extra && OWN.extra.news) || {};
+  const srcOf = it => Src.best(it.t, it.c, { url: it.url, news: NEWS()[it.t] });
+  function srcBox(it, inner, cls, tag = 'div') {
+    const s = srcOf(it);
+    if (!s) return `<${tag} class="${cls}">${inner}</${tag}>`;
+    return `<a class="${cls} srcA" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.head ? s.head + ' — ' : '')}${esc(s.label)} 열기">${inner}<span class="srcl">${esc(s.label)}에서 원문 보기 ↗</span></a>`;
+  }
   const hbHtml = hl => hl.map(x => `<span class="hb ${x[0]}" title="${esc(x[2])}">${esc(x[1])}</span>`).join('');
 
   // ── 달력 칸용 짧은 키워드 ──
@@ -194,7 +201,7 @@ const makeCal = VIEW => {
         <span class="ptm ${tm ? '' : 'none'}">${tm ? (tm.nx ? '<small>+1일</small>' : '') + tm.tm : '종일'}</span>
         <span class="ptx">${ipoKey(x.t) ? sinSvg(14) : flagOf(x.t)}<b>${esc(kw(x.t))}</b>${x.own ? '<em class="pown">직접수집</em>' : ''}${x.ver ? '<em class="pver" title="공식 출처와 일치">✓</em>' : ''}</span>
         <span class="pcar">▾</span></button>
-        <div class="pd"><div class="pfull">${esc(x.t)}</div>${x.c ? `<div class="pc">${esc(x.c)}</div>` : ''}${Src.html(x.t, x.c || '', esc)}</div></div>`;
+        <div class="pd">${srcBox(x, `<span class="pfull">${esc(x.t)}</span>${x.c ? `<span class="pc">${esc(x.c)}</span>` : ''}`, 'pdx')}</div></div>`;
     };
     const P = $('.daypop');
     P.innerHTML = `<div class="ph"><b>${MONTH}월 ${d}일 (${dow})</b><span>${items.length}건</span><button class="px" type="button" aria-label="닫기">×</button></div>
@@ -223,7 +230,7 @@ const makeCal = VIEW => {
   const manTxt = sh => { const n = parseInt(String(sh).replace(/,/g, '')) || 0; return n >= 10000 ? `${Math.floor(n / 10000).toLocaleString()}만주` : `${n.toLocaleString()}주`; };
   function lockList(d) {
     const day = byDay[d];
-    const a = (day ? day.items.filter(x => isLock(x.t) && pass(x)) : []).map(x => ({ ...lockInfo(x), kind: '보호예수', c: x.c, own: x.own, ver: x.ver }));
+    const a = (day ? day.items.filter(x => isLock(x.t) && pass(x)) : []).map(x => ({ ...lockInfo(x), kind: '보호예수', c: x.c, own: x.own, ver: x.ver, url: x.url }));
     (DATA.LOCK && DATA.LOCK[hkey(d)] || []).forEach(([nm, per, sh, ld, rcp, rd]) => {
       if (query && !(nm + ' 의무확약').toLowerCase().includes(query)) return;
       a.push({ name: nm, sh, pct: 0, kind: '기관확약 ' + per, ld, rcp, rd });
@@ -256,10 +263,11 @@ const makeCal = VIEW => {
     $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow}) 보호예수 해제<small>${L.length}종목</small>`;
     const notice = (HOL[hkey(sel)] || []).map(x => `<div class="hnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
     if (!L.length) { $('.list').innerHTML = notice + '<div class="empty-msg">이날 보호예수 해제 일정이 없어요.</div>'; return; }
-    const link = x => x.rcp ? `<a class="go" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${esc(x.rcp)}" target="_blank" rel="noopener noreferrer" title="증권발행실적보고서">DART ↗</a>`
-      : `<a class="go" href="https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release" target="_blank" rel="noopener noreferrer" title="한국예탁결제원 보도자료">예탁원 ↗</a>`;
+    // 종목 이름을 누르면 원문: 기관확약은 그 종목의 DART 증권발행실적보고서, 보호예수는 예탁원 보도자료 글
+    const href = x => x.rcp ? `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${x.rcp}` : x.url || 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release';
+    const tip = x => x.rcp ? 'DART 증권발행실적보고서 원문 열기' : x.url ? '예탁결제원 보도자료 원문 열기' : '예탁결제원 보도자료 목록 열기';
     $('.list').innerHTML = notice + `<div class="lhead"><span>종목</span><span>구분</span><span>해제 물량</span></div>` +
-      L.map(x => `<div class="lrow ${x.kind !== '보호예수' ? 'hw' : ''}"><b>${esc(x.name)}${x.ver ? '<span class="ver" title="예탁결제원 보도자료와 일치">✓</span>' : ''}${x.own ? '<span class="tag own">직접수집</span>' : ''}${link(x)}</b><span class="lkind">${esc(x.kind)}${x.ld ? `<small>상장 ${x.ld.slice(2).replace(/-/g, '.')}</small>` : x.pct ? `<small>상장주식의 ${x.pct}%</small>` : ''}</span><span class="lpct">${manTxt(x.sh)}</span></div>`).join('') +
+      L.map(x => `<div class="lrow ${x.kind !== '보호예수' ? 'hw' : ''}"><b><a class="lsrc" href="${esc(href(x))}" target="_blank" rel="noopener noreferrer" title="${tip(x)}">${esc(x.name)}</a>${x.ver ? '<span class="ver" title="예탁결제원 보도자료와 일치">✓</span>' : ''}${x.own ? '<span class="tag own">직접수집</span>' : ''}</b><span class="lkind">${esc(x.kind)}${x.ld ? `<small>상장 ${x.ld.slice(2).replace(/-/g, '.')}</small>` : x.pct ? `<small>상장주식의 ${x.pct}%</small>` : ''}</span><span class="lpct">${manTxt(x.sh)}</span></div>`).join('') +
       `<div class="lnote">보호예수: 한국예탁결제원 월간 「의무보유등록 해제 예정」 보도자료 · 기관확약: DART 증권발행실적보고서 '의무보유확약기간별 배정현황' 기준, 상장일+확약기간(주말·휴장일이면 다음 거래일)</div>`;
   }
 
@@ -310,11 +318,11 @@ const makeCal = VIEW => {
         const ceo = o.ceo ? `<div class="ceo"><span class="cl">대표</span><b>${esc(o.ceo)}</b>${o.home ? `<a href="https://${esc(o.home.replace(/^https?:\/\//, ''))}" target="_blank" rel="noopener">홈페이지 ↗</a>` : ''}</div>` : '';
         const boss = o.ceo ? o.ceo.replace(/\s*\(.*\)/, '') : '';
         const photo = o.ceo ? `<a class="photo" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(k + ' ' + boss.split(',')[0] + ' 대표')}" target="_blank" rel="noopener">📷 ${esc(boss)} 대표 사진 구글에서 보기 ↗</a>` : '';
-        return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}<pre>${esc(o.text)}</pre>${photo}${Src.html(it.t, it.c, esc)}</div></div>`;
+        return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}${srcBox(it, `<pre>${esc(o.text)}</pre>`, 'ipotx')}${photo}</div></div>`;
       }
-      const go = goBtn(it), body = `<div class="c">${esc(it.c)}${Src.html(it.t, it.c, esc)}</div>`;
-      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span>${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b>${go}</div>${body}</div>`;
-      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b>${go}</div>${body}</div>`;
+      const body = srcBox(it, esc(it.c), 'c');
+      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span>${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b></div>${body}</div>`;
+      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}${ownTag(it)}<b>${ttl(it.t)}${verMark(it)}</b></div>${body}</div>`;
     }).join('');
   }
 
@@ -361,7 +369,7 @@ const makeCal = VIEW => {
       const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || key(a).localeCompare(key(b)) || b.h - a.h);
       const rows = sorted.map(it => {
         const tm = wTime(it.t, d), k = ipoKey(it.t), sub = k ? '' : wSub(it.c);
-        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}${ownTag(it)}<b>${ttl(wClean(it.t))}${verMark(it)}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span>${goBtn(it)}<span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}${Src.html(it.t, it.c, esc)}</div></div>`;
+        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}${ownTag(it)}<b>${ttl(wClean(it.t))}${verMark(it)}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span><span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div>${srcBox(it, esc(k ? DATA.IPO[k].text : it.c), 'wc')}</div>`;
       }).join('');
       const hb = hbHtml(hl);
       h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">해당 조건의 일정이 없어요.</div>'}</div></div>`;

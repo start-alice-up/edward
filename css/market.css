@@ -1,4 +1,4 @@
-/* 자금추이 · 공포탐욕/ADR · 밸류에이션 · 수출입. 크기·색은 원본을 따르고, 바탕은 마켓노트 테마 변수 */
+/* 자금추이 · 공포탐욕/ADR · 밸류에이션 · 수출입. 크기·색은 원본을 따르고, 바탕은 Edward 테마 변수 */
 body[data-view="flow"] .wrap, body[data-view="adr"] .wrap, body[data-view="val"] .wrap, body[data-view="exp"] .wrap { max-width: 1440px; }
 .mk-outer { --panel: var(--card); --sub: var(--muted); overflow: hidden; }
 .mk-in { box-sizing: border-box; }

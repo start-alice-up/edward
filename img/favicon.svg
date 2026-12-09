@@ -1,5 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b4fcf"/><stop offset="1" stop-color="#2b2560"/></linearGradient></defs>
-  <rect width="64" height="64" rx="16" fill="url(#g)"/>
-  <path d="M15 46V19h7.2L32 35.4 41.8 19H49v27h-7V31.2L34.3 44h-4.6L22 31.2V46z" fill="#fff"/>
+  <!-- 긴 언덕을 굴러 내려가며 커지는 눈덩이: 복리(스노볼). 작은 것에서 큰 것으로 -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f3f8f"/><stop offset="1" stop-color="#151b3d"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e2ff"/></linearGradient>
+    <clipPath id="c"><rect width="64" height="64" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="64" height="64" fill="url(#g)"/>
+    <path d="M0 23 Q28 33 64 54 V64 H0Z" fill="#8fa3ff" fill-opacity=".26"/>
+    <path d="M0 23 Q28 33 64 54" fill="none" stroke="#c9d3ff" stroke-width="2" stroke-opacity=".7"/>
+    <circle cx="15.6" cy="24.8" r="3" fill="url(#s)"/>
+    <circle cx="29.6" cy="28.9" r="5" fill="url(#s)"/>
+    <circle cx="48.9" cy="33.6" r="9.5" fill="url(#s)"/>
+  </g>
 </svg>

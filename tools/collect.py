@@ -25,6 +25,8 @@ import sys
 import time
 import datetime as dt
 from pathlib import Path
+from urllib.parse import urlencode, urljoin, quote
+import xml.etree.ElementTree as ElementTree
 from zoneinfo import ZoneInfo
 
 import requests
@@ -69,9 +71,13 @@ def soup(url, enc=None, **kw):
     return BeautifulSoup(r.content.decode(enc) if enc else r.text, 'html.parser')
 
 
-def item(day, t, c, key, h=0):
-    """day: date (발표 기관 현지 날짜 — 원본처럼 그 날짜 칸에 둔다), key: 원본과 겹침 판단용 정규식"""
-    return {'d': day.isoformat(), 't': t, 'h': h, 'c': c, 'key': key}
+def item(day, t, c, key, h=0, url=None):
+    """day: date (발표 기관 현지 날짜 — 원본처럼 그 날짜 칸에 둔다), key: 원본과 겹침 판단용 정규식,
+    url: 그 내용이 실제로 적힌 문서 주소 (없으면 출처의 일정 페이지)"""
+    x = {'d': day.isoformat(), 't': t, 'h': h, 'c': c, 'key': key}
+    if url:
+        x['url'] = url
+    return x
 
 
 def et_kst(day, hm):
@@ -102,6 +108,7 @@ def ksd():
             continue
         from pypdf import PdfReader
         pdf = get(f'{api}/download/attach', params=f).content
+        pdf_url = f'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release/{p["nttId"]}'   # 그 보도자료 글 (PDF 첨부). 일정을 누르면 이것이 열린다
         text = '\n'.join(pg.extract_text() or '' for pg in PdfReader(io.BytesIO(pdf)).pages)
         pub = dt.datetime.strptime(p['frstRegistPnttm'][:8], '%Y%m%d').date()
         base = re.search(r'작성기준일\s*:\s*[’\']?(\d{2})\.(\d{1,2})\.(\d{1,2})', text)
@@ -121,7 +128,7 @@ def ksd():
                 pc = '0.5% 미만' if pct == '-' else f'{pct}%'
                 out.append(item(day, f'{nm} 보호예수 해제',
                                 f'- {nm}({market}) 의무보유등록 {sh}주({pc})가 {dd}일 해제될 예정.\n- 출처 : {src}',
-                                re.escape(nm) + '.*보호예수' if name else f'보호예수.*{sh}'))
+                                re.escape(nm) + '.*보호예수' if name else f'보호예수.*{sh}', url=pdf_url))
     return out
 
 
@@ -138,7 +145,12 @@ def i38():
             n = clean(c[0]); lead[n] = c[5]
             subs.append({'name': n, 's': sd.isoformat(), 'e': ed.isoformat(), 'price': c[2], 'band': c[3], 'comp': c[4], 'lead': c[5]})
     out = []
-    for c in rows(soup('https://www.38.co.kr/html/fund/index.htm?o=nw', 'euc-kr')):
+    for tr in soup('https://www.38.co.kr/html/fund/index.htm?o=nw', 'euc-kr').find_all('tr'):
+        if tr.find('table'):
+            continue
+        c = [x.get_text(' ', strip=True) for x in tr.find_all('td')]
+        a = tr.find('a', href=True)
+        href = urljoin('https://www.38.co.kr/html/fund/index.htm', a['href']) if a else None
         if len(c) >= 5 and re.match(r'20\d\d/\d\d/\d\d$', c[1]):
             day = dt.datetime.strptime(c[1], '%Y/%m/%d').date()
             n = clean(c[0])
@@ -146,7 +158,7 @@ def i38():
             if lead.get(n): lines.append(f'- 주관사 : {lead[n]}')
             if c[4] not in ('', '-'): lines.append(f'- 공모가 : {c[4]}원')
             lines.append('- 출처 : 38커뮤니케이션 신규상장 일정')
-            out.append(item(day, f'{n} 신규 상장', '\n'.join(lines), re.escape(n) + '.*상장', 1))
+            out.append(item(day, f'{n} 신규 상장', '\n'.join(lines), re.escape(n) + '.*상장', 1, url=href))
     return out, {'subs': subs}
 
 
@@ -370,24 +382,116 @@ USQ = ['FTNT', 'OKTA', 'CRWD', 'PANW', 'LAES', 'IONQ', 'QUBT', 'RGTI', 'CRWV', '
 
 
 def usq():
+    """원본과 같은 기준: 시간외(장 마감 뒤·장 전) 거래까지 포함한 마지막 가격 ÷ 전일 정규장 종가.
+    1분봉(시간외 포함) 하루치의 마지막 값을 쓴다. 거래대금 순서는 정규장 가격 × 정규장 거래량."""
     q, miss = {}, []
     for t in USQ:
         try:
-            m = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{t}', params={'range': '5d', 'interval': '1d'}).json()['chart']['result'][0]
-            meta, ind = m['meta'], m['indicators']['quote'][0]
-            closes = [c for c in ind.get('close') or [] if c]
-            p = meta.get('regularMarketPrice') or (closes[-1] if closes else None)
-            prev = closes[-2] if len(closes) >= 2 else meta.get('chartPreviousClose')
+            m = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{t}',
+                    params={'range': '1d', 'interval': '1m', 'includePrePost': 'true'}).json()['chart']['result'][0]
+            meta = m['meta']
+            bars = [(ts, c) for ts, c in zip(m.get('timestamp') or [], m['indicators']['quote'][0].get('close') or []) if c]
+            prev = meta.get('chartPreviousClose') or meta.get('previousClose')
+            rp = meta.get('regularMarketPrice')
+            if bars and rp and bars[-1][0] > meta.get('regularMarketTime', 0) + 6 * 3600:
+                prev = rp           # 다음 날 장전 거래가 시작됐으면 기준은 어제 정규장 종가
+            p = bars[-1][1] if bars else rp
             if not p or not prev:
                 miss.append(t); continue
-            q[t] = {'p': round(p, 4), 'c': round(prev, 4), 'v': meta.get('regularMarketVolume') or 0,
-                    'at': dt.datetime.fromtimestamp(meta.get('regularMarketTime', 0), KST).strftime('%Y-%m-%d %H:%M')}
+            at = bars[-1][0] if bars else meta.get('regularMarketTime', 0)
+            q[t] = {'p': round(p, 4), 'c': round(prev, 4), 'rp': round(rp or p, 4), 'v': meta.get('regularMarketVolume') or 0,
+                    'at': dt.datetime.fromtimestamp(at, KST).strftime('%Y-%m-%d %H:%M')}
         except Exception:
             miss.append(t)
         time.sleep(0.3)
     if len(q) < len(USQ) // 2:
         raise RuntimeError(f'시세 {len(q)}/{len(USQ)}개만 받음')
     return [], {'usq': {'q': q, 'miss': miss}}
+
+
+# ── 일정별 원문 기사: 원본 일정 제목으로 Google 뉴스(RSS)를 찾아, 그 내용이 실제 적힌 기사 하나를 고른다 ──
+#   공식 일정표·공시가 있는 일정은 화면에서 그쪽을 먼저 쓰고, 기사는 그런 원문이 없을 때 쓴다 (js/srclinks.js).
+#   한 번 찾은 기사는 저장해 두고 새 일정만 찾는다. 제목의 핵심 낱말이 기사 제목에 없으면 버린다.
+NEWS_V = 3          # 고르는 규칙을 바꾸면 올린다 (예전 규칙으로 찾은 기사는 다시 찾음)
+NEWS_PREFIX = {'美': '미국', '日': '일본', '中': '중국', '유로존': '유로존'}
+NEWS_STOP = set('월 분기 발표 예정 미국 일본 중국 유로존 지수 확정치 예비치 잠정치 속보치 수정치 결과 일정 기준 관련 주요 회의'.split())
+
+
+def _news_query(t):
+    q = re.sub(r'\(\d+일 \d{1,2}:\d{2}\)', '', t)
+    m = re.match(r'^\s*(美|日|中|유로존)\)\s*', q)
+    if m:
+        q = NEWS_PREFIX[m[1]] + ' ' + q[m.end():]
+    q = re.sub(r'\((예정|예상|미확정)[^)]*\)', '', q)
+    return re.sub(r'\s+', ' ', q).strip()
+
+
+def _news_keys(q):
+    q = re.sub(r'\(([A-Za-z]{2,6})\)', '', q)          # '소비자물가지수(CPI)' 의 괄호 약어는 같은 말이라 따로 요구하지 않음
+    words = [w for w in re.split(r'[\s·,()\[\]/\-]+', q) if len(w) >= 2 and w not in NEWS_STOP and not re.fullmatch(r'[\d.%]+월?', w)]
+    return sorted(words, key=len, reverse=True)[:3]
+
+
+def najuda_data():
+    html = get('https://najudastocknote.com/').text
+    i = html.index('const DATA=')
+    j = html.index('};\n', i)
+    return json.loads(html[i + 11:j + 1])
+
+
+def news():
+    old = (json.loads(OUT.read_text(encoding='utf-8')).get('extra', {}).get('news', {}) if OUT.exists() else {})
+    data = najuda_data()
+    today = dt.datetime.now(KST).date()
+    lo, hi = today - dt.timedelta(days=3), today + dt.timedelta(days=42)
+    want = {}
+    for k, m in data['months'].items():
+        y, mon = int(k[:4]), int(k[5:])
+        for label, items in m['D']:
+            d = dt.date(y, mon, int(re.match(r'\d+', label)[0]))
+            if lo <= d <= hi:
+                for t, _h, _ci in items:
+                    if '보호예수' not in t:
+                        want[t] = d
+    out, asked = {}, 0
+    for t, d in want.items():
+        o = old.get(t)
+        # 찾은 기사는 그대로, 못 찾은 일정은 3일에 한 번 다시
+        if o and o.get('v') == NEWS_V and (o.get('u') or (today - dt.date.fromisoformat(o['at'])).days < 3):
+            out[t] = o
+            continue
+        q = _news_query(t)
+        keys = _news_keys(q)
+        mon = re.search(r'(\d{1,2})월', q)                    # '11월 CPI' 면 기사도 11월 이야기여야 (지난달 기사 제외)
+        qtr = re.search(r'(\d)분기', q)
+        cm = re.match(r'^\s*(美|日|中|유로존)\)', t)              # 나라 표시가 있으면 기사도 그 나라 이야기여야
+        ctry = {'美': '미국|美|뉴욕|연준', '日': '일본|日|日銀|엔화', '中': '중국|中|위안', '유로존': '유로|ECB|독일'}[cm[1]] if cm else None
+        rec = {'at': today.isoformat(), 'v': NEWS_V}
+        try:
+            r = get('https://news.google.com/rss/search', params={'q': q + ' when:60d', 'hl': 'ko', 'gl': 'KR', 'ceid': 'KR:ko'})
+            for it in ElementTree.fromstring(r.content).iter('item'):
+                title = it.findtext('title') or ''
+                head = title.rsplit(' - ', 1)[0]
+                flat = re.sub(r'\s+', '', head)
+                alias = {k: a for k, a in re.findall(r'(\S+?)\(([A-Za-z]{2,6})\)', q)}
+                if not keys or not all(re.sub(r'\s+', '', k) in flat or (alias.get(k) and alias[k] in flat) for k in keys):
+                    continue
+                if ctry and not re.search(ctry, head):
+                    continue
+                if mon and not re.search(rf'(?<!\d){mon[1]}월', head):
+                    continue
+                if qtr and not re.search(rf'{qtr[1]}분기|{qtr[1]}Q', head):
+                    continue
+                rec.update(u=it.findtext('link'), h=head, s=it.findtext('source') or '', d=it.findtext('pubDate') or '')
+                break
+        except Exception as e:
+            rec['err'] = type(e).__name__
+        out[t] = rec
+        asked += 1
+        time.sleep(1.0)
+    found = sum(1 for v in out.values() if v.get('u'))
+    print(f'    기사 찾기: 일정 {len(want)}건 중 새로 {asked}건 검색, 기사 연결 {found}건')
+    return [], {'news': out}
 
 
 SOURCES = {
@@ -398,6 +502,7 @@ SOURCES = {
     'census': ('미 인구조사국(Census)', 'https://www.census.gov/economic-indicators/calendar-listview.html', census),
     'dart': ('금감원 DART 증권신고서', 'https://dart.fss.or.kr/dsab007/main.do', dart),
     'usq': ('미국 테마 종목 시세(Yahoo)', 'https://finance.yahoo.com/', usq),
+    'news': ('일정별 원문 기사(Google 뉴스)', 'https://news.google.com/', news),
     'bok': ('한국은행 금통위', 'https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755', bok),
 }
 
@@ -413,14 +518,14 @@ def main(argv):
         try:
             res = fn()
             got, ext = res if isinstance(res, tuple) else (res, None)
-            got = [dict(x, src=sid) for x in got if KEEP_FROM.isoformat() <= x['d'] <= KEEP_TO.isoformat()]
+            got = [dict(x, src=sid, url=x.get('url') or url) for x in got if KEEP_FROM.isoformat() <= x['d'] <= KEEP_TO.isoformat()]
             seen, uniq = set(), []
             for x in got:
                 if (x['d'], x['t']) not in seen:
                     seen.add((x['d'], x['t'])); uniq.append(x)
             items += uniq
             if ext: extra.update(ext)
-            n = len(uniq) or sum(len(v) if isinstance(v, list) else len(v.get('q', {})) for v in (ext or {}).values() if isinstance(v, (list, dict)))
+            n = len(uniq) or sum(len(v) if isinstance(v, list) else len(v.get('q', v)) for v in (ext or {}).values() if isinstance(v, (list, dict)))
             sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': n, 'at': now}
             print(f'  ✓ {label}: {n}건')
         except Exception as e:                       # 실패한 출처는 지난 결과 유지

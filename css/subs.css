@@ -1,4 +1,4 @@
-/* 공모주 청약일정. 배치·크기·색은 원본 공모청약 탭을 따르고, 바탕색은 마켓노트 테마 변수에 맞춤 */
+/* 공모주 청약일정. 배치·크기·색은 원본 공모청약 탭을 따르고, 바탕색은 Edward 테마 변수에 맞춤 */
 body[data-view="subs"] .wrap { max-width: 1440px; }
 .sbv { --panel: var(--card); --sub: var(--muted); display: grid; grid-template-columns: minmax(0, 900px) minmax(320px, 1fr); gap: 16px; align-items: start; }
 .sbcal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -101,3 +101,9 @@ body[data-view="subs"] .wrap { max-width: 1440px; }
 :root[data-theme="dark"] .sbb em { background: rgba(0, 0, 0, .15); }
 @media (max-width: 600px) { .sblist { max-width: 34px; margin-left: 2px; } .sbb .live { display: none; } .sbb em { display: none; } .sbleg { flex-wrap: wrap; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .sbb .live { animation: none; } }
+
+/* 정보 칸을 누르면 증권신고서 원문 */
+a.sbkvA { display: block; color: inherit; text-decoration: none; border-radius: 10px; margin: 0 -8px; padding: 0 8px 6px; }
+a.sbkvA:hover { background: var(--accent-soft, rgba(91, 76, 219, .07)); }
+a.sbkvA .srcl { display: block; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--accent); }
+a.sbkvA .srcl small { font-weight: 500; color: var(--muted); margin-left: 4px; }

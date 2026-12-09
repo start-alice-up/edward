@@ -133,12 +133,12 @@
     }
     const tc = tag === '청약 중' || tag === '청약 마감일' ? 'now' : tag === '청약 종료' ? 'end' : '';
     const fix = D && D.reports ? D.reports.filter(r => /정정|발행조건확정/.test(r.nm)).length : 0;
-    const links = D
-      ? `<div class="sblinks"><a href="${dartUrl(D.rcept_no)}" target="_blank" rel="noopener noreferrer">증권신고서 원문 ↗</a><span>${fmt(ymd(D.filed))} 제출${fix ? ` · 정정 ${fix}회` : ''}${D.cond_fixed || D.fixed ? ' · 발행조건 확정' : ''}</span></div>`
-      : `<div class="sblinks"><a href="https://dart.fss.or.kr/dsab007/main.do?autoSearch=Y&option=corp&textCrpNm=${encodeURIComponent(x.n.replace(/스팩/, '기업인수목적'))}" target="_blank" rel="noopener noreferrer">DART 공시 검색 ↗</a></div>`;
+    // 정보 칸 자체를 누르면 원문: 증권신고서가 있으면 그 원문, 없으면 그 회사의 DART 공시 목록
+    const href = D ? dartUrl(D.rcept_no) : `https://dart.fss.or.kr/dsab007/main.do?autoSearch=Y&option=corp&textCrpNm=${encodeURIComponent(x.n.replace(/스팩/, '기업인수목적'))}`;
+    const cap = D ? `DART 증권신고서 원문 보기 ↗ <small>${fmt(ymd(D.filed))} 제출${fix ? ` · 정정 ${fix}회` : ''}${D.cond_fixed || D.fixed ? ' · 발행조건 확정' : ''}</small>` : 'DART 공시 목록 보기 ↗';
     const src = [x.src.has('dart') && '<i class="d">DART</i>', x.src.has('i38') && '<i>38</i>', x.src.has('najuda') && '<i>원본</i>'].filter(Boolean).join('');
     return `<div class="sbc"><div class="nm"><i style="background:${fg}"></i>${esc(x.n)} <span class="sbt ${tc}">${tag}</span><span class="sbsrc">${src}</span></div>
-      <div class="sbkv">${kv.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>${links}</div>`;
+      <a class="sbkvA" href="${href}" target="_blank" rel="noopener noreferrer" title="${D ? '증권신고서 원문 열기' : 'DART 공시 목록 열기'}"><div class="sbkv">${kv.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div><span class="srcl">${cap}</span></a></div>`;
   }
 
   function paintSrc() {

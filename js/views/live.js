@@ -99,7 +99,8 @@ function makeLive(sess) {
 
   /* ── 미국 테마 (주간선물만) ──
    * 원본처럼 보안·양자는 한 카드에 반씩, 나머지 6개 테마는 카드 하나씩. 종목은 거래대금 큰 순, 제목 옆은 평균 등락률.
-   * 시세는 수집기(tools/collect.py usq)가 미국장 마감 뒤 06:30 에 받아 둔 종가 (낮 동안은 미국장이 쉬므로 그대로 쓴다). */
+   * 시세는 수집기(tools/collect.py usq)가 받아 둔 시간외 포함 마지막 가격 ÷ 전일 종가 (원본과 같은 기준).
+   * 06:30·10:10(시간외 거래 끝난 뒤) 두 번 받는다. 낮 동안은 미국장이 쉬므로 그대로 쓴다. */
   const QN = { FTNT: '포티넷', OKTA: '옥타', CRWD: '크라우드스트라이크', PANW: '팔로알토 네트웍스', LAES: '실SQ', IONQ: '아이온큐', QUBT: '퀀텀컴퓨팅', RGTI: '리게티컴퓨팅',
     CRWV: '코어위브', NBIS: '네비우스', IREN: '아이렌', APLD: '어플라이드디지털', VRT: '버티브', GEV: 'GE버노바', ETN: '이튼', CEG: '컨스텔레이션',
     SPCX: '스페이스X', RKLB: '로켓랩', ASTS: 'AST스페이스모바일', PL: '플래닛랩스', COHR: '코히런트', LITE: '루멘텀', ANET: '아리스타', CIEN: '시에나',
@@ -114,7 +115,7 @@ function makeLive(sess) {
     const cl = p => p > 0.0049 ? 'up' : p < -0.0049 ? 'down' : '';
     const tint = p => { const c = cl(p); return c ? `--a:${Math.round((Math.min(Math.abs(p) / 6, 1) * 0.22 + 0.07) * 100)}%` : ''; };
     const one = ([g, ic, tk], cls) => {
-      const r = tk.filter(t => q[t]).map(t => ({ t, p: (q[t].p / q[t].c - 1) * 100, tv: q[t].p * (q[t].v || 0) })).sort((a, b) => b.tv - a.tv);
+      const r = tk.filter(t => q[t]).map(t => ({ t, p: (q[t].p / q[t].c - 1) * 100, tv: (q[t].rp || q[t].p) * (q[t].v || 0) })).sort((a, b) => b.tv - a.tv);
       if (!r.length) return '';
       const a = r.reduce((s, x) => s + x.p, 0) / r.length;
       return `<div class="${cls} ${cl(a)}"><div class="qsh"><span class="qic">${ic}</span><span class="qsn">${g}</span><span class="qsa ${cl(a)}"><i>${a > 0.0049 ? '▲' : a < -0.0049 ? '▼' : ''}</i>${pf(Math.abs(a)).replace('+', '')}</span></div>` +
@@ -123,7 +124,7 @@ function makeLive(sess) {
     const pair = QPAIR.map(g => one(g, 'qhalf')).filter(Boolean);
     box.innerHTML = (pair.length ? `<div class="lv-card qsc qcombo">${pair.join('<div class="qvl"></div>')}</div>` : '') + QG.map(g => one(g, 'lv-card qsc')).join('');
     const at = Object.values(q).map(x => x.at).sort().pop();
-    if (at) root.querySelector('#lvQsSub').textContent = `거래대금 큰 순 · ${+at.slice(5, 7)}/${+at.slice(8, 10)} 미국장 마감 기준`;
+    if (at) root.querySelector('#lvQsSub').textContent = `거래대금 큰 순 · 시간외 거래 포함 · ${+at.slice(5, 7)}/${+at.slice(8, 10)} ${at.slice(11)} 기준`;
     root.querySelector('#lvQsWrap').hidden = false;
   }
 
