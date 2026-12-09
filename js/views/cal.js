@@ -2,7 +2,8 @@
  * 분류·정렬·표시 규칙은 원본(나주다 증시노트)의 달력 스크립트를 그대로 옮겼다.
  * 데이터는 js/najuda.js (원본 DATA.months) 에서 받는다.
  */
-(() => {
+// VIEW = 'main' (증시 주요일정) 또는 'lock' (보호예수 해제: 같은 달력을 보호예수 모드로)
+const makeCal = VIEW => {
   // ── 원본 규칙 ──
   // 재공시 기한 일정은 한국 시가총액 상위 100 종목(2026-11-20 기준)만
   const TOP100 = new Set(["삼성전자", "SK하이닉스", "SK스퀘어", "LG에너지솔루션", "삼성바이오로직스", "삼성전기", "KB금융", "현대차", "셀트리온", "삼성생명", "삼성물산", "신한지주", "기아", "하나금융지주", "SK", "삼성SDI", "한화에어로스페이스", "현대모비스", "두산에너빌리티", "HD현대중공업", "NAVER", "우리금융지주", "삼성화재", "메리츠금융지주", "LG전자", "HMM", "POSCO홀딩스", "KT&G", "한국전력", "LS ELECTRIC", "삼성에스디에스", "SK이노베이션", "한진칼", "HD한국조선해양", "고려아연", "효성중공업", "현대글로비스", "기업은행", "SK텔레콤", "한미반도체", "LG화학", "HD현대일렉트릭", "포스코퓨처엠", "카카오", "LG", "삼성중공업", "한화오션", "알테오젠", "삼성E&A", "대한항공", "KT", "S-Oil", "DB손해보험", "미래에셋증권", "카카오뱅크", "한국항공우주", "삼양식품", "크래프톤", "HD현대", "에코프로", "한화시스템", "에코프로비엠", "에이피알", "삼성에피스홀딩스", "NH투자증권", "현대건설", "포스코인터내셔널", "아모레퍼시픽", "HD현대마린솔루션", "하이브", "현대오토에버", "레인보우로보틱스", "LIG디펜스앤에어로스페이스", "코웨이", "한국타이어앤테크놀로지", "두산", "GS", "LG씨엔에스", "한국금융지주", "SK바이오팜", "주성엔지니어링", "현대로템", "LG유플러스", "LG이노텍", "가온전선", "삼성증권", "유한양행", "한미약품", "LS", "이수페타시스", "키움증권", "두산밥캣", "JB금융지주", "삼성카드", "오리온", "맥쿼리인프라", "카카오페이", "한화솔루션", "대우건설", "에스원"]);
@@ -67,7 +68,7 @@
   let DATA = null, MKEYS = [], cur, YEAR, MONTH, FIRST_DOW, LAST, byDay = {};
   let filter = 'all', query = '', sel = null;
   let WMODE = 'm';
-  try { if (localStorage.getItem('mn-cal-wmode') === 'w') WMODE = 'w'; } catch (e) {}
+  try { if (VIEW === 'main' && localStorage.getItem('mn-cal-wmode') === 'w') WMODE = 'w'; } catch (e) {}
   let root, $ = s => root.querySelector(s);
   let today, todayKey;
 
@@ -210,11 +211,47 @@
   }
   function closePop() { const P = $('.daypop'); if (P) P.hidden = true; popDay = null; }
 
+  // ── 보호예수 모드 (원본 lockList·manTxt 규칙) ──
+  const lockInfo = it => {
+    const m = (it.c || '').match(/([\d,]+)주\((?:([\d.]+)%|[^)]*)\)/);
+    return { name: it.t.replace(/\s*보호예수 해제.*/, ''), sh: m ? m[1] : '', pct: m && m[2] ? parseFloat(m[2]) : 0 };
+  };
+  const manTxt = sh => { const n = parseInt(String(sh).replace(/,/g, '')) || 0; return n >= 10000 ? `${Math.floor(n / 10000).toLocaleString()}만주` : `${n.toLocaleString()}주`; };
+  function lockList(d) {
+    const day = byDay[d];
+    const a = (day ? day.items.filter(x => isLock(x.t) && pass(x)) : []).map(x => ({ ...lockInfo(x), kind: '보호예수', c: x.c, own: x.own, ver: x.ver }));
+    (DATA.LOCK && DATA.LOCK[hkey(d)] || []).forEach(([nm, per, sh, ld, rcp, rd]) => {
+      if (query && !(nm + ' 의무확약').toLowerCase().includes(query)) return;
+      a.push({ name: nm, sh, pct: 0, kind: '기관확약 ' + per, ld, rcp, rd });
+    });
+    const n = x => parseInt(String(x.sh).replace(/,/g, '')) || 0;
+    return a.sort((x, y) => ((x.kind !== '보호예수') - (y.kind !== '보호예수')) || n(y) - n(x));
+  }
+  function lockCell(d, dow) {
+    const L = lockList(d), hl = HOL[hkey(d)] || [];
+    const lm = L.map(x => `<div class="lk ${x.kind !== '보호예수' ? 'hw' : ''}" title="${esc(x.name)} ${x.sh}주"><span class="ln">${esc(x.name)}${x.kind !== '보호예수' ? `<em class="lkk">${x.kind.replace('기관확약 ', '확약')}</em>` : ''}</span><span class="lp">${manTxt(x.sh)}</span></div>`).join('');
+    const cls = ['cell', hl.some(x => x[0] === 'kr') && 'off', dow === 0 && 'sun', dow === 6 && 'sat', isToday(d) && 'today', d === sel && 'sel'].filter(Boolean).join(' ');
+    const hb = hbHtml(hl);
+    return `<div class="${cls}" data-d="${d}"><div class="num"><span>${d}${HNAME[hkey(d)] ? `<em class="hname">${HNAME[hkey(d)]}</em>` : ''}</span><span>${L.length ? `<span class="lcnt">🔓${L.length}</span>` : ''}</span></div><div class="mini lkmini">${lm}</div>${hb ? `<div class="hbs">${hb}</div>` : ''}<div class="mob">${L.length ? `<span class="mlk">🔓${L.length}</span>` : ''}</div></div>`;
+  }
+  function lockListHtml() {
+    const L = lockList(sel), dow = DOW[(FIRST_DOW + sel - 1) % 7];
+    $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow}) 보호예수 해제<small>${L.length}종목</small>`;
+    const notice = (HOL[hkey(sel)] || []).map(x => `<div class="hnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
+    if (!L.length) { $('.list').innerHTML = notice + '<div class="empty-msg">이날 보호예수 해제 일정이 없어요.</div>'; return; }
+    const link = x => x.rcp ? `<a class="go" href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${esc(x.rcp)}" target="_blank" rel="noopener noreferrer" title="증권발행실적보고서">DART ↗</a>`
+      : `<a class="go" href="https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release" target="_blank" rel="noopener noreferrer" title="한국예탁결제원 보도자료">예탁원 ↗</a>`;
+    $('.list').innerHTML = notice + `<div class="lhead"><span>종목</span><span>구분</span><span>해제 물량</span></div>` +
+      L.map(x => `<div class="lrow ${x.kind !== '보호예수' ? 'hw' : ''}"><b>${esc(x.name)}${x.ver ? '<span class="ver" title="예탁결제원 보도자료와 일치">✓</span>' : ''}${x.own ? '<span class="tag own">직접수집</span>' : ''}${link(x)}</b><span class="lkind">${esc(x.kind)}${x.ld ? `<small>상장 ${x.ld.slice(2).replace(/-/g, '.')}</small>` : x.pct ? `<small>상장주식의 ${x.pct}%</small>` : ''}</span><span class="lpct">${manTxt(x.sh)}</span></div>`).join('') +
+      `<div class="lnote">보호예수: 한국예탁결제원 월간 「의무보유등록 해제 예정」 보도자료 · 기관확약: DART 증권발행실적보고서 '의무보유확약기간별 배정현황' 기준, 상장일+확약기간(주말·휴장일이면 다음 거래일)</div>`;
+  }
+
   function renderGrid() {
     let h = '';
     for (let i = 0; i < FIRST_DOW; i++) h += '<div class="cell empty"></div>';
     for (let d = 1; d <= LAST; d++) {
       const dow = (FIRST_DOW + d - 1) % 7, day = byDay[d];
+      if (VIEW === 'lock') { h += lockCell(d, dow); continue; }
       const items = day ? day.items.filter(x => pass(x) && !isLock(x.t)) : [];   // 보호예수 해제는 보호예수 탭에서만
       const ipos = items.filter(x => ipoKey(x.t));
       const keys = items.filter(x => !ipoKey(x.t) && isKey(x.t));
@@ -239,6 +276,7 @@
   }
 
   function renderList() {
+    if (VIEW === 'lock') return lockListHtml();
     const day = byDay[sel], dow = DOW[(FIRST_DOW + sel - 1) % 7];
     const items = day ? day.items.filter(x => pass(x) && !isLock(x.t)) : [];
     $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow})<small>${items.length}건</small>`;
@@ -363,9 +401,9 @@
 
   function mount(el) {
     root = el;
-    el.innerHTML = `<div class="cv">
+    el.innerHTML = `<div class="cv${VIEW === 'lock' ? ' vlock' : ''}">
       <div class="cv-tools">
-        <input class="cv-q" type="search" placeholder="종목·키워드 검색 (예: 실적, CPI, 엔비디아)" aria-label="일정 검색">
+        <input class="cv-q" type="search" placeholder="${VIEW === 'lock' ? '종목 검색' : '종목·키워드 검색 (예: 실적, CPI, 엔비디아)'}" aria-label="일정 검색">
         <button class="chip on" data-f="all" type="button">전체</button>
         <button class="chip keychip" data-f="key" type="button">🔥 핵심</button>
         <button class="chip" data-f="hi" type="button">주요일정</button>
@@ -383,7 +421,7 @@
               <label class="msel"><span class="mlabel">…</span><span class="caret">▾</span><select aria-label="월 선택"></select></label>
               <button class="sq" data-a="next" type="button" aria-label="다음 달">&rsaquo;</button>
             </div>
-            <div class="vmode"><button data-vm="m" type="button">월간</button><button data-vm="w" type="button">주간</button></div>
+            ${VIEW === 'lock' ? '<div class="lleg"><span><i class="g"></i>보호예수 해제</span><span><i class="b"></i>기관 의무확약 해제</span></div>' : '<div class="vmode"><button data-vm="m" type="button">월간</button><button data-vm="w" type="button">주간</button></div>'}
           </div>
           <div class="dow">${[...DOW].map(x => `<div>${x}</div>`).join('')}</div>
           <div class="grid"></div>
@@ -458,7 +496,10 @@
   }
   function hide() { closePop(); clearInterval(timer); timer = null; }
 
-  App.register('main', { mount, show, hide });
+  App.register(VIEW, { mount, show, hide });
+  if (VIEW !== 'main') return;
   window.MN = window.MN || {};
   window.MN.cal = { get data() { return DATA; }, byDay: () => byDay, pass, isKey, ipoKey };
-})();
+};
+makeCal('main');
+makeCal('lock');

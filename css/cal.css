@@ -326,3 +326,42 @@ body[data-view="main"] .wrap { max-width: 1440px; }
 .pempty { padding: 18px 14px; color: var(--sub); font-size: 13px; }
 :root[data-theme="dark"] .pg.ipo .pgh, :root[data-theme="dark"] .pown, :root[data-theme="dark"] .pver { color: #7fdc9b; }
 @media (max-width: 600px) { .pd { margin-left: 14px; } }
+
+/* ── 보호예수 해제 탭 (같은 달력의 보호예수 모드, 원본 규칙) ── */
+body[data-view="lock"] .wrap { max-width: 1440px; }
+.cv.vlock .cv-tools .chip { display: none; }
+.cv.vlock .calhead { position: relative; }
+.lleg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: flex; gap: 12px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.lleg span { display: flex; align-items: center; gap: 5px; }
+.lleg i { width: 16px; height: 12px; border-radius: 3px; display: inline-block; }
+.lleg i.g { background: #dcdfe4; border: 1px solid #9aa1ab; }
+.lleg i.b { background: #bcd3f7; border: 1px solid #bcd3f7; }
+.lcnt { font-size: 11px; font-weight: 800; color: #4b5563; }
+.mini .lk { display: flex; justify-content: space-between; gap: 4px; font-size: 11px; color: #1f2329; background: #dcdfe4; border: 1px solid #9aa1ab; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.mini .lk .ln { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mini .lk .lp { font-weight: 800; flex-shrink: 0; }
+.mini .lk.hw { background: #bcd3f7; border-color: #bcd3f7; color: #1e3a8a; }
+.lkk { font-style: normal; font-size: 9.5px; font-weight: 700; color: #4b5563; margin-left: 3px; }
+.mob .mlk { font-size: 10px; font-weight: 800; color: #4b5563; }
+.lhead, .lrow { display: grid; grid-template-columns: 1fr 104px 76px; gap: 8px; padding: 9px 18px; font-size: 13px; align-items: center; }
+.lhead { color: var(--sub); font-size: 12px; border-bottom: 1px solid var(--line); }
+.lhead span, .lrow > span { text-align: right; }
+.lrow { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.lrow b { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.lrow b .go { margin-left: 0; }
+.lrow .lpct { font-weight: 800; color: var(--ink); }
+.lkind { font-size: 12px; color: #4b5563; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.lkind small { font-size: 10.5px; color: #9aa1ab; }
+.lrow.hw { background: #eaf1fd; box-shadow: inset 4px 0 0 #2f6fdc; border-bottom-color: #d5e2fa; }
+.lrow.hw b, .lrow.hw .lkind, .lrow.hw .lpct { color: #1e3a8a; }
+.lrow.hw .lkind small { color: #5b7bb8; }
+.lnote { padding: 10px 18px; color: var(--sub); font-size: 11.5px; line-height: 1.5; }
+:root[data-theme="dark"] .lleg i.g, :root[data-theme="dark"] .mini .lk { background: #343942; border-color: #626b76; color: #ccd1d7; }
+:root[data-theme="dark"] .lleg i.b, :root[data-theme="dark"] .mini .lk.hw { background: #2b4164; border-color: #2b4164; color: #92a6e2; }
+:root[data-theme="dark"] .lcnt, :root[data-theme="dark"] .mob .mlk, :root[data-theme="dark"] .lkk, :root[data-theme="dark"] .lkind { color: #9ea7b3; }
+:root[data-theme="dark"] .lkind small { color: #626b76; }
+:root[data-theme="dark"] .lrow.hw { background: #223351; box-shadow: inset 4px 0 0 #4981e0; border-bottom-color: #273859; }
+:root[data-theme="dark"] .lrow.hw b, :root[data-theme="dark"] .lrow.hw .lkind, :root[data-theme="dark"] .lrow.hw .lpct { color: #92a6e2; }
+:root[data-theme="dark"] .lrow.hw .lkind small { color: #708cc1; }
+@media (max-width: 900px) { .cv.vlock .calhead { flex-direction: column; gap: 6px; } .lleg { position: static; transform: none; font-size: 12px; } }
+@media (max-width: 600px) { .lcnt { display: none; } .lhead, .lrow { grid-template-columns: 1fr 92px 62px; padding: 9px 14px; } }
