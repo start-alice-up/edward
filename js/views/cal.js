@@ -104,6 +104,8 @@
     $('[data-a=next]').disabled = MKEYS.indexOf(k) === MKEYS.length - 1;
   }
 
+  // 출처 바로가기: 첫 번째 링크를 제목 줄에서 바로 연다
+  const goBtn = it => { const l = Src.links(it.t, it.c)[0]; return l ? `<a class="go" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.label)}${l.guess ? ' (추정)' : ''}">출처 ↗</a>` : ''; };
   const hbHtml = hl => hl.map(x => `<span class="hb ${x[0]}" title="${esc(x[2])}">${esc(x[1])}</span>`).join('');
 
   function renderGrid() {
@@ -149,10 +151,11 @@
         const ceo = o.ceo ? `<div class="ceo"><span class="cl">대표</span><b>${esc(o.ceo)}</b>${o.home ? `<a href="https://${esc(o.home.replace(/^https?:\/\//, ''))}" target="_blank" rel="noopener">홈페이지 ↗</a>` : ''}</div>` : '';
         const boss = o.ceo ? o.ceo.replace(/\s*\(.*\)/, '') : '';
         const photo = o.ceo ? `<a class="photo" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(k + ' ' + boss.split(',')[0] + ' 대표')}" target="_blank" rel="noopener">📷 ${esc(boss)} 대표 사진 구글에서 보기 ↗</a>` : '';
-        return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}<pre>${esc(o.text)}</pre>${photo}</div></div>`;
+        return `<div class="item h ipo open"><div class="t">${tag}<b>${esc(it.t)}</b><button class="btn" data-copy="${esc(k)}" type="button">복사</button></div><div class="c">${ceo}${warn}<pre>${esc(o.text)}</pre>${photo}${Src.html(it.t, it.c, esc)}</div></div>`;
       }
-      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span><b>${ttl(it.t)}</b></div><div class="c">${esc(it.c)}</div></div>`;
-      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}<b>${ttl(it.t)}</b></div><div class="c">${esc(it.c)}</div></div>`;
+      const go = goBtn(it), body = `<div class="c">${esc(it.c)}${Src.html(it.t, it.c, esc)}</div>`;
+      if (isKey(it.t)) return `<div class="item key"><div class="t"><span class="tag kb">🔥 핵심</span><b>${ttl(it.t)}</b>${go}</div>${body}</div>`;
+      return `<div class="item ${it.h ? 'h' : ''}"><div class="t">${tag}<b>${ttl(it.t)}</b>${go}</div>${body}</div>`;
     }).join('');
   }
 
@@ -199,7 +202,7 @@
       const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || key(a).localeCompare(key(b)) || b.h - a.h);
       const rows = sorted.map(it => {
         const tm = wTime(it.t, d), k = ipoKey(it.t), sub = k ? '' : wSub(it.c);
-        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}<b>${ttl(wClean(it.t))}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span><span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}</div></div>`;
+        return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}<b>${ttl(wClean(it.t))}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span>${goBtn(it)}<span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div><div class="wc">${esc(k ? DATA.IPO[k].text : it.c)}${Src.html(it.t, it.c, esc)}</div></div>`;
       }).join('');
       const hb = hbHtml(hl);
       h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">해당 조건의 일정이 없어요.</div>'}</div></div>`;
@@ -292,9 +295,10 @@
         setTimeout(() => b.textContent = '복사', 1500);
         return;
       }
+      if (e.target.closest('a')) return;
       const t = e.target.closest('.item .t'); if (t) t.parentElement.classList.toggle('open');
     });
-    $('.wlist').addEventListener('click', e => { const r = e.target.closest('.wrow'); if (r) r.classList.toggle('open'); });
+    $('.wlist').addEventListener('click', e => { if (e.target.closest('a')) return; const r = e.target.closest('.wrow'); if (r) r.classList.toggle('open'); });
     setWMode(WMODE);
     Najuda.load().then(useData).catch(err => { $('.dayTitle').textContent = '일정을 불러오지 못했어요'; console.error(err); });
   }

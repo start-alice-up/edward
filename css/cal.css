@@ -141,6 +141,22 @@ body[data-view="main"] .wrap { max-width: 1440px; }
 .cv .warn { background: #fff4e5; color: #8a5300; border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-bottom: 6px; }
 :root[data-theme="dark"] .cv .warn { background: #573f1d; color: #f9cb87; }
 .empty-msg { padding: 24px 18px; color: var(--sub); }
+
+/* 출처 바로가기 */
+.cv a.go {
+  flex: none; align-self: center; font-size: 11px; font-weight: 700; white-space: nowrap;
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 6px; padding: 1px 7px; opacity: .75;
+}
+.cv a.go:hover { opacity: 1; background: var(--accent-soft); }
+.srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; white-space: normal; }
+.srcs a {
+  font-size: 12px; font-weight: 700; color: var(--accent); background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 7px; padding: 3px 9px;
+}
+.srcs a.g { border-style: dashed; font-weight: 600; }
+.srcs a:hover { background: var(--accent-soft); }
+.wrow .wc .srcs { margin-top: 8px; }
 .hnote { margin: 8px 18px 4px; padding: 9px 12px; border-radius: 8px; font-size: 13px; background: var(--cell-off); }
 .hnote b { margin-right: 6px; }
 .hnote.kr { background: var(--hb-kr); color: var(--hb-on); }
