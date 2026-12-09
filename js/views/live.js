@@ -40,6 +40,20 @@ function makeLive(sess) {
   const FX_COIN = 'xyz:KRW', JPY_COIN = 'xyz:JPY', M5 = 5 * Util.MIN;
   const S = {};       // id -> { usd, shown, base, baseT, wk, frozen, pts }
   ITEMS.forEach(x => S[x.id] = { usd: null, shown: null, base: null, baseT: 0, wk: null, frozen: null, pts: [] });
+  /* 기준가·장마감 기준·미니 차트를 구간별로 저장해 둔다. 같은 구간에 다시 열면 봉을 받기 전에도 등락률이 바로 보인다. */
+  const BASE_KEY = 'mn-base-' + sess.id;
+  function restoreBase(win) {
+    try {
+      const c = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
+      if (!c || c.k !== win.start) return;
+      ITEMS.forEach(x => { const v = c.m[x.id]; if (v && !S[x.id].base) Object.assign(S[x.id], { base: v.b, baseT: v.bt, wk: v.wk, frozen: v.fz, pts: v.pts || [] }); });
+    } catch (e) {}
+  }
+  function saveBase(win) {
+    const m = {};
+    ITEMS.forEach(x => { const s = S[x.id]; if (s.base) m[x.id] = { b: s.base, bt: s.baseT, wk: s.wk, fz: s.frozen, pts: s.pts.slice(-150) }; });
+    try { localStorage.setItem(BASE_KEY, JSON.stringify({ k: win.start, m })); } catch (e) {}
+  }
 
   let root, stream = null, timers = [], ctx = {}, gen = 0, fx = null, fxNote = '', jpy = 0, fxBusy = false, loadKey = '', wkKey = '';
 
@@ -236,6 +250,7 @@ function makeLive(sess) {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker(), worker()]);     // 5개씩 동시에
+    if (my === gen) saveBase(win);
     if (failed.length && my === gen) setTimeout(() => { if (my === gen) { queue = failed; failed = []; worker(); } }, 20000);
   }
 
@@ -271,6 +286,7 @@ function makeLive(sess) {
 
   async function start() {
     const my = ++gen;
+    restoreBase(sess.win());
     const coins = [...new Set([...ITEMS.map(x => x.coin), ...charts.coins, FX_COIN, JPY_COIN])];
     try {         // 첫 화면용으로 한 번 직접 받는다 (거래소별)
       const all = Object.assign({}, ...await Promise.all([...new Set(coins.map(HL.dexOf))].map(d => HL.ctxs(d).catch(() => ({})))));
@@ -281,7 +297,7 @@ function makeLive(sess) {
     if (my !== gen) return;
     stream = HL.stream(coins, onCtx, setState);
     charts.start();
-    tick();
+    tick(); sparks();
     timers.push(setInterval(tick, 2000));          // 화면 갱신 2초
     timers.push(setInterval(loadAll, 5 * Util.MIN));
     timers.push(setInterval(sparks, 10000));
