@@ -205,6 +205,15 @@ function makeCharts(sess) {
     coins: [K, E, N, SP],
     dump: () => ({ k: KS, us }),          // 대조·점검용
     kospi: () => kospi,
+    /* 홈 화면용: 탭을 열지 않아도 같은 규칙으로 지금 코스피200 선물 추정치를 계산한다. all = HL.ctxs 결과(코인 → 시세) */
+    async quick(all) {
+      const now = Date.now();
+      if (!KS || win(now).start !== KS.win.start || futOf(KS.day) !== KS.fut) await initK();
+      const w = KS.win, open = now >= w.start && now < w.end, mid = c => all[c] && +(all[c].midPx || all[c].markPx);
+      let val = KS.points.length ? KS.points[KS.points.length - 1][1] : null;
+      if (open && mid(E) && mid(N)) val = est(mid(E), mid(N), mid(K));
+      return val == null ? null : { v: val, base: KS.base, title: sess.kTitle };
+    },
     mount(el) {
       root = el;
       const sub = sess.chartSub ? `<small>${sess.chartSub}</small>` : '';

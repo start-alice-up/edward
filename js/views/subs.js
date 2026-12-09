@@ -123,7 +123,9 @@
       ['주관사', esc(x.lead || '-')],
     ];
     if (D) {
-      if (D.shares) kv.push(['공모주식', `${won(D.shares)}주${D.total ? ` · ${eok(D.total)}${D.fixed ? '' : ' (신고서 예정가 기준)'}` : ''}`]);
+      /* 공모 금액: 확정 공모가가 있으면 '주식 수 × 확정가'. 신고서 금액(D.total)은 확정 전 정정신고서의 희망가 하단 기준일 수 있다. */
+      const fp = +String(x.p || '').replace(/[^\d]/g, ''), amt = fp > 0 ? D.shares * fp : D.total;
+      if (D.shares) kv.push(['공모주식', `${won(D.shares)}주${amt ? ` · ${eok(amt)}${fp > 0 || D.fixed ? ' (확정가 기준)' : ' (신고서 예정가 기준)'}` : ''}`]);
       if (D.alloc) kv.push(['배정공고', fmt(D.alloc)]);
       if (D.pay) kv.push(['납입·환불', fmt(D.pay)]);
     }

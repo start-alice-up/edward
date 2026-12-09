@@ -1,13 +1,13 @@
 /* 홈: 처음 열면 보이는 화면. 오늘 날짜·시장 시간, 주요 시세, 오늘 일정, 청약·상장, 보호예수, 시장 심리, 메뉴 바로가기.
  * 자세한 내용은 각 탭에 있고, 여기는 "오늘 뭘 봐야 하나"만 추린다.
- *   시세      Hyperliquid 한 번 요청(거래소별)으로 받고, 홈이 보이는 동안 15초마다 다시. 등락은 24시간 전 대비.
+ *   시세      Hyperliquid 한 번 요청(거래소별)으로 받고, 홈이 보이는 동안 15초마다 다시. 등락 기준은 선물 탭과 같다(quotes 위 설명).
  *   일정      원본 DATA.months 의 오늘 칸. 증시 주요일정 탭과 같은 규칙(cal.js 의 calTools)으로 짧게 줄인다.
  *   청약·상장  원본 SUBS + 수집기의 38 일정 (공모청약 탭과 같은 출처)
  *   보호예수  오늘 칸의 보호예수 해제 + 원본 LOCK(기관 의무확약)
  */
 App.register('home', (() => {
   const QUOTES = [
-    { coin: 'xyz:KR200', name: '코스피200', sub: 'KR200 해외 시세', unit: 'pt' },
+    { coin: 'xyz:KR200', name: '코스피200 선물', sub: '선물 추정치', unit: 'pt' },
     { coin: 'xyz:SKHX', name: 'SK하이닉스', sub: '000660', unit: 'krw' },
     { coin: 'xyz:SMSN', name: '삼성전자', sub: '005930', unit: 'krw' },
     { coin: 'xyz:XYZ100', name: '나스닥100', sub: 'NASDAQ100', unit: 'pt' },
@@ -33,7 +33,7 @@ App.register('home', (() => {
       </section>
       <div class="hm-grid">
         <section class="card hm-card hm-quotes">
-          <header class="hm-h"><h2>주요 시세</h2><small>해외 거래소 가격 · 24시간 전 대비</small><a class="hm-more" data-go="live" id="hmLiveGo">자세히 ›</a></header>
+          <header class="hm-h"><h2>주요 시세</h2><small id="hmQSub">해외 거래소 가격</small><a class="hm-more" data-go="live" id="hmLiveGo">자세히 ›</a></header>
           <div class="hm-q" id="hmQ">${QUOTES.map(q => `<div class="hm-qi" data-c="${q.coin}"><span class="hm-qn">${q.name}</span><b class="hm-qv">—</b><span class="hm-qp"></span></div>`).join('')}</div>
         </section>
         <section class="card hm-card">
@@ -90,29 +90,64 @@ App.register('home', (() => {
   }
 
   // ── 주요 시세 ──
+  /* 기준은 '자세히'로 가는 탭(주간·야간·주말선물)과 같다.
+   *   국내 종목  그 탭 구간 전 마지막 정규장 마감(15:30)
+   *   그 밖      그 탭의 미국장 마감 시각(05:59 봉 종가)
+   *   코스피200  해외 KR200 가격 그대로가 아니라 그 탭의 선물 추정치와 기준가 */
+  const tabSess = (now = Date.now()) => Util.startView(now) === 'day' ? Util.SESS.day : Util.weekendMode(now) ? Util.SESS.weekend : Util.SESS.night;
+  const BASES = {};      // '구간시작:코인' → { t, v }
+  async function baseOf(q, sess, start) {
+    const key = start + ':' + q.coin; if (BASES[key]) return BASES[key];
+    const t = q.unit === 'krw' ? Util.lastKrClose(start) : sess.prevClose(start), M5 = 5 * Util.MIN;
+    let r = (await HL.candles(q.coin, '5m', t - 6 * M5, t)).filter(k => k.t + M5 <= t).pop();
+    if (!r) r = (await HL.candles(q.coin, '1h', t - 4 * Util.DAY, t)).filter(k => k.t + Util.H <= t).pop();   // 원/달러처럼 그 시각에 거래가 없으면 그 전 마지막 값
+    return r ? (BASES[key] = { t, v: +r.c }) : null;
+  }
+  function paintPct(box, r, title) {
+    const cls = r > 0.00005 ? 'up' : r < -0.00005 ? 'down' : '', pe = box.querySelector('.hm-qp');
+    pe.className = 'hm-qp ' + cls;
+    pe.textContent = `${cls === 'up' ? '▲ ' : cls === 'down' ? '▼ ' : ''}${Math.abs(r * 100).toFixed(2)}%`;
+    box.title = title;
+  }
   async function quotes() {
     let all = {};
     try {
       const [x, m] = await Promise.all([HL.ctxs('xyz').catch(() => ({})), HL.ctxs('').catch(() => ({}))]);
       all = Object.assign({}, m, x);
     } catch (e) { return; }
+    const now = Date.now(), sess = tabSess(now), start = sess.win(now).start;
     const fxc = all['xyz:KRW'], fx = fxc && +(fxc.oraclePx || fxc.markPx);
-    QUOTES.forEach(q => {
-      const c = all[q.coin], box = $(`.hm-qi[data-c="${q.coin}"]`); if (!c || !box) return;
-      const p = +(c.midPx || c.markPx), prev = +c.prevDayPx; if (!(p > 0)) return;
+    $('#hmQSub').textContent = `국내 ${Util.md(Util.lastKrClose(start))} 15:30 · 해외 ${Util.mdw(sess.prevClose(start))} 미국장 마감 대비`;
+    await Promise.all(QUOTES.map(async q => {
+      const box = $(`.hm-qi[data-c="${q.coin}"]`); if (!box) return;
+      if (q.coin === 'xyz:KR200') {       // 선물 추정치: 탭과 같은 계산
+        const ch = window.MN && window.MN[sess.id];
+        try {
+          const k = ch && ch.quick && await ch.quick(all); if (!k) return;
+          box.querySelector('.hm-qn').textContent = sess.id === 'day' ? '코스피200 주간선물' : '코스피200 야간선물';
+          box.querySelector('.hm-qv').textContent = n2(k.v);
+          paintPct(box, k.v / k.base - 1, `${k.title} 추정치 · 기준가 ${n2(k.base)}`);
+        } catch (e) {}
+        return;
+      }
+      const c = all[q.coin]; if (!c) return;
+      const p = +(c.midPx || c.markPx); if (!(p > 0)) return;
       let t;
       if (q.unit === 'krw') t = fx ? '₩' + Math.round(p * fx).toLocaleString('ko-KR') : '$' + n2(p);
       else if (q.unit === 'usd') t = '$' + n2(p);
       else if (q.unit === 'fx') t = n2(p) + '원';
       else t = n2(p);
       box.querySelector('.hm-qv').textContent = t;
-      if (prev > 0) {
-        const r = (p / prev - 1) * 100, cls = r > 0.005 ? 'up' : r < -0.005 ? 'down' : '';
-        const pe = box.querySelector('.hm-qp');
-        pe.className = 'hm-qp ' + cls;
-        pe.textContent = `${cls === 'up' ? '▲ ' : cls === 'down' ? '▼ ' : ''}${Math.abs(r).toFixed(2)}%`;
+      if (q.unit === 'fx') {       // 원/달러는 봉 기록이 없어 24시간 전 값과 비교하고, 그렇다고 적어 둔다
+        const prev = +c.prevDayPx;
+        if (prev > 0) { paintPct(box, p / prev - 1, '24시간 전 대비 (이 종목만)'); box.querySelector('.hm-qp').textContent += ' · 24h'; }
+        return;
       }
-    });
+      try {
+        const b = await baseOf(q, sess, start);
+        if (b && b.v > 0) paintPct(box, p / b.v - 1, `${q.unit === 'krw' ? Util.md(b.t) + ' 15:30' : Util.mdw(b.t) + ' ' + Util.hm(b.t)} 대비`);
+      } catch (e) {}
+    }));
   }
 
   // ── 오늘 일정 ──
