@@ -150,3 +150,10 @@ a { color: inherit; text-decoration: none; }
   .hero h1 { font-size: 20px; }
   .wrap { padding: 12px; }
 }
+
+/* ── 메뉴 끌어서 순서 바꾸기 ── */
+.tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tab:not([data-fixed]) { cursor: pointer; }
+.tabs.sorting { cursor: grabbing; }
+.tabs.sorting .tab { cursor: grabbing; }
+.tab.dragging { z-index: 2; background: var(--card); color: var(--accent); border-radius: 10px; box-shadow: 0 4px 14px rgba(20, 20, 60, .18); }

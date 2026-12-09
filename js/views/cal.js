@@ -517,6 +517,7 @@ const makeCal = VIEW => {
   if (VIEW !== 'main') return;
   window.MN = window.MN || {};
   window.MN.cal = { get data() { return DATA; }, byDay: () => byDay, pass, isKey, ipoKey };
+  window.MN.calTools = { keepEv, isKey, isLock, isIpo, isEarn, kw, flagOf, esc };     // 홈 화면이 같은 규칙으로 오늘 일정을 줄여 보여 줄 때
 };
 makeCal('main');
 makeCal('lock');
