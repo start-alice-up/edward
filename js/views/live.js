@@ -2,7 +2,7 @@
  * 아래 설명은 평일 야간 기준. 주간은 거래일 08:00~18:00·장마감 15:30, 주말은 토 06:00~월 08:00·금 15:30 기준.
  *
  * 화면이 바뀌는 규칙
- *   구간      평일 18:00 ~ 다음 날 08:00. 구간 안에서는 실시간, 밖에서는 구간 마지막 값(07:59)으로 멈춘다.
+ *   구간      평일 18:00 ~ 다음 날 08:00. 차트는 구간만 그린다. 가격·등락률은 구간이 끝난 뒤에도 실시간(해외 거래소는 계속 거래).
  *   현재가    호가 중간가(없으면 마크가격). 2초마다 화면에 반영.
  *   기준가    국내 종목 = 구간 시작 전 마지막 정규장 마감(15:30) 시점 가격
  *             그 밖    = 직전 야간 구간 마감(05:59 봉 종가). 월요일 밤이면 토요일 05:59.
@@ -92,7 +92,7 @@ function makeLive(sess) {
       <div class="lv-disc">
         <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
         <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격이고, 등락률 기준도 같은 거래소의 기준 시각 가격이라 국내 종가와 다를 수 있습니다.</p>
-        <p>표시 구간은 ${sess.range}이며, 그 밖의 시간에는 마지막 값으로 멈춰 있습니다.</p>
+        <p>차트는 ${sess.range}만 그립니다. 그 밖의 시간에도 가격·등락률은 해외 거래소 시세로 계속 바뀝니다.</p>
       </div></div>`;
   }
 
@@ -133,8 +133,9 @@ function makeLive(sess) {
     const s = S[x.id], el = card(x); if (!el || el.hidden) return;
     const f = k => el.querySelector(`[data-f="${k}"]`);
     const c = ctx[x.coin];
-    if (win.live) { const p = c && +(c.midPx || c.markPx); if (p > 0) s.usd = p; }
-    else if (s.frozen) s.usd = s.frozen;                         // 구간이 끝났으면 07:59 값
+    const p = c && +(c.midPx || c.markPx);
+    if (p > 0) s.usd = p;                                        // 구간이 끝나도 해외 거래소는 계속 거래되므로 현재가를 그대로 반영
+    else if (!win.live && s.frozen) s.usd = s.frozen;            // 현재가를 못 받을 때만 구간 마지막 값
     if (s.usd == null) return;
     const k = x.unit === 'krw' ? fx : x.unit === 'jpy' ? jpy : 1;  // 표시 통화로 바꾸는 배수
     if (!k) return;
@@ -198,9 +199,9 @@ function makeLive(sess) {
     const k = ctx[FX_COIN], hl = k && +(k.oraclePx || k.markPx);
     const j = ctx[JPY_COIN], jp = j && +(j.midPx || j.markPx); if (jp > 50) jpy = jp;
     let saved = null; try { saved = JSON.parse(localStorage.getItem('mn-fx-' + sess.id)); } catch (e) {}
-    if (win.live && hl > 500) {
+    if (hl > 500) {           // 구간 밖이어도 실시간 환율이 있으면 그것으로 (가격도 실시간이므로)
       fx = hl; fxNote = '';
-      try { localStorage.setItem('mn-fx-' + sess.id, JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
+      if (win.live) try { localStorage.setItem('mn-fx-' + sess.id, JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
     } else if (!win.live && saved && saved.end === win.end) { fx = saved.v; fxNote = '마감'; }
     else if (!fxBusy && (!fx || (!win.live && fxNote !== '마감'))) {
       fxBusy = true;

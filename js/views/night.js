@@ -125,9 +125,10 @@ function makeCharts(sess) {
       }
       const w = KS.win, open = now >= w.start && now < w.end, p = px;
       let val = KS.points.length ? KS.points[KS.points.length - 1][1] : null;
-      if (open && p[E] && p[N]) { val = est(p[E].mid, p[N].mid, p[K] && p[K].mid); KS.points.push([now, val]); }
+      const fresh = p[E] && p[N];        // 구간이 끝나도 해외 거래소는 계속 거래되므로 추정치는 계속 계산. 차트에는 구간 안의 점만
+      if (fresh) { val = est(p[E].mid, p[N].mid, p[K] && p[K].mid); if (open) KS.points.push([now, val]); }
       c.set({ start: w.ax, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k, axis: sess.axis });
-      c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : sess.closedTag, live: open });
+      c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : fresh ? `${sess.closedTag} · 지금 값 실시간` : sess.closedTag, live: open || !!fresh });
       c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려집니다`);
       kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1 };
     } catch (e) {
@@ -158,12 +159,13 @@ function makeCharts(sess) {
         if (k) u.base = { t: bt, v: +k.c };
       }
       let last = u.points.length ? u.points[u.points.length - 1][1] : null;
-      if (w.live && px[coin] && px[coin].mark > 0) last = px[coin].mark;
+      const fresh = px[coin] && px[coin].mark > 0;          // 구간이 끝나도 지금 가격은 계속 반영 (차트는 구간까지만)
+      if (fresh) last = px[coin].mark;
       const pts = u.points.slice();
       if (w.live && last != null && pts.length) pts.push([Math.min(now, w.end), last]);
       const base = u.base && u.base.v, wk = now >= w.wk ? u.points.find(x => x[0] === w.wk - ivMs) : null;
       c.set({ start: w.ax, end: w.end, points: pts, base, baseLabel: `${Util.mdw(bt)} ${Util.hm(bt)} 기준`, live: w.live, marks: marks(w).us, axis: sess.axis });
-      c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : sess.closedTag, live: w.live });
+      c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : fresh ? `${sess.closedTag} · 지금 값 실시간` : sess.closedTag, live: w.live || !!fresh });
       c.overlay(pts.length ? null : `${sess.opens} 이후 첫 체결이 들어오면 차트가 그려집니다`);
     } catch (e) { c.head({ tag: '불러오기 실패 · 재시도 중' }); }
   }
@@ -211,7 +213,7 @@ function makeCharts(sess) {
       if (!KS || win(now).start !== KS.win.start || futOf(KS.day) !== KS.fut) await initK();
       const w = KS.win, open = now >= w.start && now < w.end, mid = c => all[c] && +(all[c].midPx || all[c].markPx);
       let val = KS.points.length ? KS.points[KS.points.length - 1][1] : null;
-      if (open && mid(E) && mid(N)) val = est(mid(E), mid(N), mid(K));
+      if (mid(E) && mid(N)) val = est(mid(E), mid(N), mid(K));
       return val == null ? null : { v: val, base: KS.base, title: sess.kTitle };
     },
     mount(el) {
