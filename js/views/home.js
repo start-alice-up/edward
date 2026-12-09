@@ -8,8 +8,8 @@
 App.register('home', (() => {
   const QUOTES = [
     { coin: 'xyz:KR200', name: '코스피200 선물', sub: '선물 추정치', unit: 'pt' },
-    { coin: 'xyz:SKHX', name: 'SK하이닉스', sub: '000660', unit: 'krw' },
-    { coin: 'xyz:SMSN', name: '삼성전자', sub: '005930', unit: 'krw' },
+    { coin: 'xyz:SKHX', name: 'SK하이닉스', sub: '000660', unit: 'krw', kr: 'skhx' },
+    { coin: 'xyz:SMSN', name: '삼성전자', sub: '005930', unit: 'krw', kr: 'smsn' },
     { coin: 'xyz:XYZ100', name: '나스닥100', sub: 'NASDAQ100', unit: 'pt' },
     { coin: 'xyz:SP500', name: 'S&P500', sub: 'S&P500', unit: 'pt' },
     { coin: 'xyz:NVDA', name: '엔비디아', sub: 'NVDA', unit: 'usd' },
@@ -64,7 +64,7 @@ App.register('home', (() => {
         <section class="card hm-card hm-quotes">
           <header class="hm-h"><h2>주요 지표</h2><small id="hmISub">해외 거래소 실시간 · 5초마다</small></header>
           <div class="hm-ind" id="hmInd">${IND.map(([g, rows]) => `<div class="hm-ig"><h3>${g}</h3>${rows.map(r => `<div class="hm-ir" data-i="${r.id}"><span class="hm-in">${r.name}${r.u ? `<small>${r.u}</small>` : ''}</span><b class="hm-iv">—</b><span class="hm-ip"></span></div>`).join('')}</div>`).join('')}</div>
-          <p class="hm-note">환율은 24시간 전, 금리·원자재는 미국장 마감(06:00) 대비 · 금리는 %p 변화 · 원자재는 근월물 선물 기준이라 네이버 등과 소수점 차이가 날 수 있습니다</p>
+          <p class="hm-note">환율은 24시간 전, 금리는 미국장 마감(06:00) 대비 %p, 원자재는 전일 정산가 대비 · 원자재 값은 해외 거래소 실시간 가격을 네이버와 같은 근월물에 맞춘 것입니다 (하루 세 번 보정)</p>
         </section>
         <section class="card hm-card">
           <header class="hm-h"><h2>오늘 일정</h2><small id="hmEvN"></small><a class="hm-more" data-go="main">달력 ›</a></header>
@@ -173,6 +173,8 @@ App.register('home', (() => {
         if (prev > 0) { paintPct(box, p / prev - 1, '24시간 전 대비 (이 종목만)'); box.querySelector('.hm-qp').textContent += ' · 24h'; }
         return;
       }
+      const R = Util.lastKrClose(start), kc = q.kr && fx && Najuda.krClose(q.kr, Util.kDate(R));
+      if (kc) { paintPct(box, p * fx / kc - 1, `${Util.md(R)} 종가 ₩${kc.toLocaleString('ko-KR')} 대비`); return; }   // 거래소 공식 종가 기준
       try {
         const b = await baseOf(q, sess, start);
         if (b && b.v > 0) paintPct(box, p / b.v - 1, `${q.unit === 'krw' ? Util.md(b.t) + ' 15:30' : Util.mdw(b.t) + ' ' + Util.hm(b.t)} 대비`);
@@ -194,7 +196,10 @@ App.register('home', (() => {
       let v, b;
       if (r.k === 'fx') { v = r.v(c => c === 'xyz:KRW' ? cur0(c) : cur(c)); b = r.v(prev); }
       else if (r.v) { v = r.v(cur); const bs = await Promise.all(r.deps.map(base)); b = bs[0] - bs[1]; }
-      else { v = cur(r.coin); b = await base(r.coin); }
+      else if (r.k === 'px') {           // 원자재: 근월물 배율을 곱하고, 네이버처럼 전일 정산가 대비 (없으면 06:00 값 대비)
+        const m = Najuda.cmRatio(r.coin), pc = Najuda.cmPrev(r.coin);
+        v = cur(r.coin) * m; b = pc || await base(r.coin) * m; r.pc = !!pc;
+      } else { v = cur(r.coin); b = await base(r.coin); }
       if (!(isFinite(v) && v !== 0)) continue;
       box.querySelector('.hm-iv').textContent = n2(v, r.d ?? 2);
       const pe = box.querySelector('.hm-ip');
@@ -203,7 +208,7 @@ App.register('home', (() => {
       const cls = Math.abs(r.k === 'rate' ? diff * 1000 : rel * 1e4) < 0.5 ? '' : diff > 0 ? 'up' : 'down';
       pe.className = 'hm-ip ' + cls;
       pe.textContent = (cls === 'up' ? '▲ ' : cls === 'down' ? '▼ ' : '') + (r.k === 'rate' ? Math.abs(diff).toFixed(3) + '%p' : Math.abs(rel * 100).toFixed(2) + '%');
-      box.title = r.k === 'fx' ? '24시간 전 대비' : `${Util.mdw(sess.prevClose(start))} ${Util.hm(sess.prevClose(start))} 대비 (기준 ${n2(b, r.d ?? 2)})`;
+      box.title = r.k === 'fx' ? '24시간 전 대비' : r.pc ? `전일 정산가 ${n2(b, r.d ?? 2)} 대비` : `${Util.mdw(sess.prevClose(start))} ${Util.hm(sess.prevClose(start))} 대비 (기준 ${n2(b, r.d ?? 2)})`;
     }
   }
 

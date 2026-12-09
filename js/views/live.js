@@ -17,7 +17,7 @@ function makeLive(sess) {
   const ITEMS = [
     { id: 'skhx', grid: 'asia', name: 'SK하이닉스', sub: '000660', coin: 'xyz:SKHX', unit: 'krw', base: 'kr', logo: 'SK', color: '#e3001b' },
     { id: 'smsn', grid: 'asia', name: '삼성전자', sub: '005930', coin: 'xyz:SMSN', unit: 'krw', base: 'kr', logo: 'S', color: '#1428a0' },
-    { id: 'kiox', grid: 'asia', name: '키옥시아', sub: 'KIOXIA', coin: 'xyz:KIOXIA', unit: 'jpy', logo: 'K', color: '#1b1a2e' },
+    { id: 'kiox', grid: 'asia', name: '키옥시아', sub: 'KIOXIA', coin: 'xyz:KIOXIA', unit: 'jpy', base: 'kr', logo: 'K', color: '#1b1a2e' },
     { id: 'nvda', grid: 'over', name: '엔비디아', sub: 'NVDA', coin: 'xyz:NVDA', logo: 'NV', color: '#76b900' },
     { id: 'mu', grid: 'over', name: '마이크론', sub: 'MU', coin: 'xyz:MU', logo: 'MU', color: '#0067b1' },
     { id: 'sndk', grid: 'over', name: '샌디스크', sub: 'SNDK', coin: 'xyz:SNDK', logo: 'SD', color: '#c8102e' },
@@ -151,13 +151,15 @@ function makeLive(sess) {
       px.innerHTML = text; s.shown = v;
     }
     let dir = '';
-    if (s.base) {
-      const diff = (s.usd - s.base) * k, pct = (s.usd / s.base - 1) * 100;
+    /* 15:30 대비 종목은 거래소 공식 종가가 있으면 그것을 기준으로 (해외 거래소 15:30 가격은 실제 종가와 조금씩 다르다) */
+    const close = x.base === 'kr' && s.baseT && typeof Najuda !== 'undefined' ? Najuda.krClose(x.id, Util.kDate(s.baseT)) : null;
+    if (close || s.base) {
+      const b = close || s.base * k, diff = v - b, pct = (v / b - 1) * 100;
       dir = Math.abs(diff) < (x.unit ? 0.5 : 0.005) ? '' : diff > 0 ? 'up' : 'down';
       const a = Math.abs(diff), arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
       f('pct').textContent = (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
       f('amt').textContent = arrow + (x.unit === 'krw' ? won(a) + '원' : x.unit === 'jpy' ? '¥' + won(a) : '$' + n2(a));
-      el.title = `${x.base === 'kr' ? Util.md(s.baseT) + ' 15:30' : Util.mdw(s.baseT) + ' ' + Util.hm(s.baseT)} 대비`;
+      el.title = x.base === 'kr' ? `${Util.md(s.baseT)} ${close ? '종가 ' + (x.unit === 'jpy' ? '¥' : '₩') + won(close) : '15:30'} 대비` : `${Util.mdw(s.baseT)} ${Util.hm(s.baseT)} 대비`;
     }
     el.classList.toggle('is-up', dir === 'up'); el.classList.toggle('is-down', dir === 'down');
 
@@ -222,8 +224,10 @@ function makeLive(sess) {
 
   function paintEk() {
     const k = charts.kospi(), el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'); if (!k) return;
-    const c = k.v - k.v / (1 + k.r);
-    el.textContent = n2(k.v);
+    /* 실제 코스피 종가가 있으면 종가 × (1 + 선물 추정 등락률). 없으면 원본처럼 추정 지수 × 환산비율 */
+    const kc = typeof Najuda !== 'undefined' && Najuda.krClose('kospi', k.day), v = kc ? kc * (1 + k.r) : k.v;
+    const c = v - v / (1 + k.r);
+    el.textContent = n2(v);
     ce.className = c > 0 ? 'up' : c < 0 ? 'down' : '';
     ce.textContent = `${c > 0 ? '▲' : c < 0 ? '▼' : ''} ${n2(Math.abs(c))}  ${k.r > 0 ? '+' : ''}${(k.r * 100).toFixed(2)}%`;
   }
@@ -243,6 +247,7 @@ function makeLive(sess) {
   }
   async function loadAll() {
     const my = gen, win = sess.win();
+    Najuda.loadOwn().catch(() => {});                              // 새 구간: 그사이 수집된 실제 종가를 받아 둔다
     loadKey = win.start + ':' + win.live;
     let queue = [...ITEMS], failed = [];
     const worker = async () => {
@@ -314,7 +319,7 @@ function makeLive(sess) {
   return {
     mount(el) {
       root = el; build(); charts.mount(el.querySelector('#lvNight')); fitPanel();
-      if (sess.id === 'day') Najuda.loadOwn().then(o => drawThemes(o && o.extra && o.extra.usq)).catch(() => {});
+      Najuda.loadOwn().then(o => { if (sess.id === 'day') drawThemes(o && o.extra && o.extra.usq); }).catch(() => {});   // 미국 테마 + 실제 종가(보정값)
       window.addEventListener('resize', sparks);
       App.onTheme(sparks);
     },

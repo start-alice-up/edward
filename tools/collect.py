@@ -8,6 +8,8 @@
   census  미 인구조사국    소매판매·건설지출·공장주문·주택·내구재 등
   bok     한국은행        금통위 통화정책방향 결정회의
   dart    금감원 DART     증권신고서(지분증권)로 공모 청약일·공모가·주관사 (오픈API 키 필요)
+  mkt     Yahoo·Hyperliquid  실제 종가(코스피·삼성전자 등)와 원자재 근월물 배율 (실시간 시세 보정용)
+  behav   금감원 DART     상장사 기업 행동 공시(수주·시설투자·특허·M&A·자사주 등) + 그레이엄 안전마진 (키 필요)
 BLS(CPI·고용보고서 등)는 자동 접속을 막아 두어서 모으지 않는다.
 
 실행:  python tools/collect.py            (전부)
@@ -34,6 +36,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'data' / 'collected.json'
+BEHAV_OUT = ROOT / 'data' / 'behav.json'
 KST, ET = ZoneInfo('Asia/Seoul'), ZoneInfo('America/New_York')
 # 개인용 수집기임을 그대로 밝힌다 (브라우저인 척하지 않음)
 S = requests.Session()
@@ -375,6 +378,232 @@ def dart():
     return [], {'dart_subs': subs}
 
 
+# ── 기업 행동 신호 (IT탐구 보고서 「한국 주식시장의 효율성과 기업 행동 데이터를 활용한 초과수익 창출 방법」) ──
+# 기업이 의사결정 과정에서 밖으로 드러낼 수밖에 없는 행동(수주·시설투자·특허·인수합병·자사주·IR·최대주주 변동·
+# 경영진 교체)을 상장사 공시에서 모으고, 여러 종류가 한꺼번에 나타나는 회사를 위로 올린다 (보고서 3-나-2).
+# 거기에 그레이엄 안전마진 = 유동자산 − 부채총계 − 시가총액 (보고서 1-나-2 공식) 을 붙인다.
+BEHAV_DAYS = 60
+BEHAV = [   # (분류, 이름, 공시 이름에 들어가는 말). 위에서부터 먼저 맞는 것
+    ('risk', '자금조달·위험', r'유상증자결정|전환사채권발행결정|신주인수권부사채권발행결정|교환사채권발행결정|감자결정|소송등의제기|'
+                             r'판매ㆍ공급계약해지|생산중단|영업정지|불성실공시법인지정$|주권매매거래정지$|횡령|배임|회생절차|부도'),
+    ('supply', '수주·공급계약', r'단일판매ㆍ공급계약체결'),
+    ('capex', '시설투자', r'신규시설투자|유형자산취득결정|유형자산양수결정'),
+    ('patent', '특허·기술', r'특허권취득|기술이전|기술도입'),
+    ('mna', '인수·합병', r'타법인주식및출자증권(취득|양수)결정|회사합병결정|영업양수결정|주식교환ㆍ이전결정|주권관련사채권양수결정'),
+    ('payout', '자사주·주주환원', r'자기주식취득(신탁계약체결)?결정$|주식소각결정|기업가치제고계획|현금ㆍ현물배당결정'),
+    ('ir', 'IR 개최', r'기업설명회'),
+    ('owner', '최대주주 변동', r'최대주주등소유주식변동신고서|최대주주변경$|최대주주변경을수반하는주식양수도계약체결'),
+    ('org', '경영진·조직', r'대표이사변경|회사분할결정'),
+]
+
+
+def _qreport(day):
+    """그날 기준으로 이미 나왔을 가장 최근 정기보고서 (연도, 보고서 코드). 분기 45일·연간 90일 뒤에 낸다."""
+    y, md = day.year, (day.month, day.day)
+    if md >= (11, 20): return [(y, '11014'), (y, '11012')]
+    if md >= (8, 20): return [(y, '11012'), (y, '11013')]
+    if md >= (5, 20): return [(y, '11013'), (y - 1, '11011')]
+    if md >= (4, 5): return [(y - 1, '11011'), (y - 1, '11014')]
+    return [(y - 1, '11014'), (y - 1, '11012')]
+
+
+def behav():
+    bgn = (TODAY - dt.timedelta(days=BEHAV_DAYS)).strftime('%Y%m%d')
+    end = TODAY.strftime('%Y%m%d')
+    rules = [(k, re.compile(p)) for k, _, p in BEHAV]
+    corps, rows = {}, []
+    for ty in ('B', 'I'):                         # 주요사항보고 · 거래소공시
+        for cls in ('Y', 'K'):                    # 코스피 · 코스닥
+            page = 1
+            while True:
+                j = dart_get('list', bgn_de=bgn, end_de=end, pblntf_ty=ty, corp_cls=cls, page_no=page, page_count=100)
+                for f in j.get('list', []):
+                    nm = re.sub(r'\s', '', f['report_nm'])
+                    if nm.startswith('[') and not nm.startswith('[발행조건확정]'):
+                        continue                  # 기재정정·첨부정정은 같은 행동을 두 번 세지 않게 뺀다
+                    base = re.sub(r'^\[.*?\]', '', nm)
+                    if base.startswith('주요사항보고서(') and base.endswith(')'):
+                        base = base[8:-1]
+                    cat = next((k for k, rx in rules if rx.search(base)), None)
+                    if not cat or not f.get('stock_code'):
+                        continue
+                    corps.setdefault(f['corp_code'], {'n': f['corp_name'], 's': f['stock_code'], 'm': cls})
+                    rows.append([f['rcept_dt'], f['corp_code'], cat, base[:40], f['rcept_no']])
+                if page >= int(j.get('total_page') or 1):
+                    break
+                page += 1
+                time.sleep(0.15)
+    rows.sort(key=lambda r: r[4], reverse=True)
+    pos = [k for k, _, _ in BEHAV if k != 'risk']
+    for code, c in corps.items():
+        mine = [r for r in rows if r[1] == code]
+        kinds = {r[2] for r in mine if r[2] != 'risk'}
+        c['k'] = len(kinds)                                        # 서로 다른 행동 종류 수 = 복합 신호
+        c['p'] = sum(1 for r in mine if r[2] != 'risk')
+        c['r'] = sum(1 for r in mine if r[2] == 'risk')
+        c['last'] = mine[0][0]
+        c['cats'] = {k: sum(1 for r in mine if r[2] == k) for k in pos + ['risk'] if any(r[2] == k for r in mine)}
+    # 안전마진은 행동 신호가 강한 회사부터 (한 번에 100개씩 재무 조회)
+    top = sorted(corps, key=lambda k: (-corps[k]['k'], -corps[k]['p'], corps[k]['r']))[:150]
+    fin = {}
+    for y, rc in _qreport(TODAY):
+        need = [k for k in top if k not in fin]
+        for i in range(0, len(need), 100):
+            try:
+                j = dart_get('fnlttMultiAcnt', corp_code=','.join(need[i:i + 100]), bsns_year=str(y), reprt_code=rc)
+            except RuntimeError:
+                continue
+            got = {}
+            for x in j.get('list', []):
+                if x['account_nm'] in ('유동자산', '부채총계'):
+                    v = int(re.sub(r'[^\d-]', '', x.get('thstrm_amount') or '') or 0)
+                    got.setdefault(x['corp_code'], {}).setdefault(x['fs_div'], {})[x['account_nm']] = v
+                    got[x['corp_code']]['dt'] = (x.get('thstrm_dt') or '').split()[0]
+            for k, g in got.items():
+                fs = g.get('CFS') if len(g.get('CFS', {})) == 2 else g.get('OFS')
+                if fs and len(fs) == 2:
+                    fin[k] = {'ca': fs['유동자산'], 'tl': fs['부채총계'], 'fs': 'CFS' if fs is g.get('CFS') else 'OFS', 'dt': g['dt'], 'rep': f'{y}-{rc}'}
+    shr_rep = [(TODAY.year, '11012'), (TODAY.year - 1, '11011')] if TODAY.month >= 9 else [(TODAY.year - 1, '11011'), (TODAY.year - 1, '11012')]
+    ok = 0
+    for code in top:
+        if code not in fin:
+            continue
+        c, f = corps[code], fin[code]
+        shares = 0
+        for y, rc in shr_rep:
+            try:
+                j = dart_get('stockTotqySttus', corp_code=code, bsns_year=str(y), reprt_code=rc)
+            except RuntimeError:
+                continue
+            row = next((x for x in j.get('list', []) if x.get('se') == '보통주'), None) or \
+                next((x for x in j.get('list', []) if x.get('se') == '합계'), None)
+            shares = int(re.sub(r'[^\d]', '', (row or {}).get('istc_totqy') or '') or 0)
+            if shares:
+                break
+        try:                                      # 주가: 한국거래소 정규장 종가 (Yahoo. 네이버 현재가는 시간외 가격이 섞인다)
+            m = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{c["s"]}.{"KS" if c["m"] == "Y" else "KQ"}',
+                    params={'range': '5d', 'interval': '1d'}).json()['chart']['result'][0]['meta']
+            px = m.get('regularMarketPrice') or 0
+            pxd = dt.datetime.fromtimestamp(m.get('regularMarketTime', 0), KST).strftime('%Y-%m-%d')
+        except Exception:
+            px, pxd = 0, ''
+        time.sleep(0.25)
+        if not shares or not px:
+            continue
+        ncav, cap = f['ca'] - f['tl'], round(shares * px)
+        c['g'] = {**f, 'sh': shares, 'px': px, 'pxd': pxd, 'cap': cap, 'mg': ncav - cap}
+        ok += 1
+    print(f'    행동 공시 {len(rows)}건 · 회사 {len(corps)}곳 · 안전마진 {ok}곳')
+    if not rows:
+        raise RuntimeError('행동 공시를 하나도 못 받음')
+    # 파일을 가볍게: 행동이 하나라도 있는 회사만, 공시 한 건은 '회사코드|분류|공시이름|접수번호' 한 줄 (날짜는 접수번호 앞 8자리)
+    keep = {k for k, c in corps.items() if c['p']}
+    for c in corps.values():
+        del c['cats']
+    # 양이 많아 data/behav.json 에 따로 둔다 (홈 등 다른 탭이 읽는 collected.json 을 무겁게 하지 않게)
+    data = {'at': dt.datetime.now(KST).strftime('%Y-%m-%d %H:%M'), 'from': bgn, 'to': end, 'days': BEHAV_DAYS,
+            'cats': [[k, n] for k, n, _ in BEHAV], 'corps': {k: corps[k] for k in keep},
+            'rows': ['|'.join(r[1:]) for r in rows if r[1] in keep]}
+    BEHAV_OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    return [], {'behav': {'n': len(data['rows']), 'corps': len(keep), 'margin': ok, 'file': 'data/behav.json'}}
+
+
+# ── 실시간 시세 보정값 (Hyperliquid 가격을 실제 시장 기준에 맞추는 데 쓴다) ──
+#  kr  실제 종가: 코스피·코스피200·삼성전자·SK하이닉스·키옥시아. '15:30 대비'와 예상 코스피의 기준
+#  cm  원자재 근월물 배율: Hyperliquid 원자재는 만기 교체(롤오버) 중 다음 달물과 섞인 값이라 네이버·거래소 근월물과
+#      몇 %까지 차이 난다. 같은 1분에 Yahoo 근월물 ÷ Hyperliquid 가격을 재 두고 화면에서 곱한다.
+#      등락률은 네이버처럼 전일 정산가(pc) 대비. pc 는 거래일 sd 에만 맞다 (다음 거래일이 시작되면 화면은 원래 방식으로)
+# 지수는 네이버(거래소 공식), 종목은 Yahoo: 네이버 종목 일봉·현재가는 넥스트레이드 시간외(~20:00) 가격이 섞여 15:30 정규장 종가와 다르다
+MKT_KR = {'kospi': 'index/KOSPI', 'k200': 'index/KPI200', 'smsn': '005930.KS', 'skhx': '000660.KS', 'kiox': '285A.T'}
+MKT_CM = {'xyz:CL': 'CL=F', 'xyz:BRENTOIL': 'brent', 'xyz:GOLD': 'GC=F', 'xyz:SILVER': 'SI=F', 'xyz:COPPER': 'copper', 'xyz:NATGAS': 'NG=F'}
+MCODE = 'FGHJKMNQUVXZ'
+
+
+def _lastbiz(y, m, back=0):
+    """그 달의 마지막 영업일에서 back 영업일 앞 (주말만 뺀다)"""
+    d = dt.date(y + m // 12, m % 12 + 1, 1) - dt.timedelta(days=1)
+    n = 0
+    while d.weekday() >= 5 or n < back:
+        if d.weekday() < 5:
+            n += 1
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def _front(kind, day):
+    """네이버가 보여 주는 근월물과 같은 월물의 Yahoo 기호. Yahoo 의 BZ=F·HG=F 는 네이버보다 일찍 다음 월물로 넘어간다.
+    브렌트: M월물은 M-2월 마지막 영업일에 끝난다.  구리: M월물은 M월 마지막에서 3번째 영업일에 끝난다."""
+    y, m = day.year, day.month
+    if kind == 'brent':
+        k = 2 if day <= _lastbiz(y, m) else 3
+        sym, ex = 'BZ', 'NYM'
+    else:
+        k = 0 if day <= _lastbiz(y, m, 2) else 1
+        sym, ex = 'HG', 'CMX'
+    yy, mm = y + (m - 1 + k) // 12, (m - 1 + k) % 12 + 1
+    return f'{sym}{MCODE[mm - 1]}{yy % 100:02d}.{ex}'
+
+
+def mkt():
+    old = (json.loads(OUT.read_text(encoding='utf-8')).get('extra', {}).get('mkt') if OUT.exists() else None) or {}
+    now = dt.datetime.now(KST)
+    kr = {}
+    closed = lambda day: day < now.date() or now.hour * 60 + now.minute >= 15 * 60 + 45   # 오늘 값은 장이 끝난 뒤에만 종가
+    for k, t in MKT_KR.items():
+        d = {}
+        if '/' in t:                                       # 국내 지수: 네이버 증권 일봉
+            r = get(f'https://api.stock.naver.com/chart/domestic/{t}/day',
+                    params={'startDateTime': (now - dt.timedelta(days=14)).strftime('%Y%m%d0000'), 'endDateTime': now.strftime('%Y%m%d2359')}).json()
+            for x in r:
+                day = dt.datetime.strptime(x['localDate'], '%Y%m%d').date()
+                if x.get('closePrice') and closed(day):
+                    d[day.isoformat()] = x['closePrice']
+        else:                                              # 종목: Yahoo (한국거래소·도쿄 정규장 종가)
+            r = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{t}', params={'range': '10d', 'interval': '1d'}).json()['chart']['result'][0]
+            for ts, c in zip(r.get('timestamp') or [], r['indicators']['quote'][0].get('close') or []):
+                day = dt.datetime.fromtimestamp(ts, KST).date()
+                if c and closed(day):
+                    d[day.isoformat()] = round(c, 2)
+            me = r['meta']                                 # 가장 최근 날은 봉 배열에 종가가 비어 있을 때가 있어 요약 값으로
+            day = dt.datetime.fromtimestamp(me.get('regularMarketTime', 0), KST).date()
+            if me.get('regularMarketPrice') and closed(day):
+                d[day.isoformat()] = round(me['regularMarketPrice'], 2)
+        kr[k] = dict(sorted(d.items())[-7:])
+        time.sleep(0.3)
+    ctx = {}
+    m, c = requests.post('https://api.hyperliquid.xyz/info', json={'type': 'metaAndAssetCtxs', 'dex': 'xyz'}, timeout=20,
+                         headers={'User-Agent': S.headers['User-Agent']}).json()
+    for a, x in zip(m['universe'], c):
+        ctx[a['name']] = x
+    cm = dict(old.get('cm', {}))
+    for coin, t in MKT_CM.items():
+        if '=' not in t:
+            t = _front(t, now.date())
+        try:
+            r = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{t}', params={'range': '1d', 'interval': '1m'}).json()['chart']['result'][0]
+            bars = [(ts, v) for ts, v in zip(r.get('timestamp') or [], r['indicators']['quote'][0].get('close') or []) if v]
+            if not bars or time.time() - bars[-1][0] > 6 * 3600:
+                continue                                  # 거래소가 쉬는 중(주말 등): 지난번 배율 그대로. 거래가 드문 월물은 몇 시간 전 체결도 쓴다 (같은 1분의 Hyperliquid 가격과 비교하므로)
+            ts, yv = bars[-1]
+            hc = requests.post('https://api.hyperliquid.xyz/info', timeout=20, headers={'User-Agent': S.headers['User-Agent']},
+                               json={'type': 'candleSnapshot', 'req': {'coin': coin, 'interval': '1m', 'startTime': (ts - 120) * 1000, 'endTime': (ts + 60) * 1000}}).json()
+            hv = next((float(k['c']) for k in hc if k['t'] // 1000 == ts), None) or float(ctx[coin]['midPx'] or ctx[coin]['markPx'])
+            ratio = yv / hv
+            # 전일 정산가 (네이버 '전일'과 같은 값)와 그것이 기준인 거래일 (미국 동부, 18:00 ET 에 다음 거래일 시작).
+            # 연결 기호(CL=F 등)의 일봉 기록은 지난 월물이 섞여 있어 쓰지 않는다
+            pc = r['meta'].get('chartPreviousClose')
+            sd = (dt.datetime.fromtimestamp(ts, ET) + dt.timedelta(hours=6)).date().isoformat()
+            if 0.8 < ratio < 1.25:
+                cm[coin] = {'r': round(ratio, 5), 'y': t, 'yv': round(yv, 4), 'hv': hv, 'pc': pc, 'sd': sd,
+                            'at': dt.datetime.fromtimestamp(ts, KST).strftime('%Y-%m-%d %H:%M')}
+        except Exception as e:
+            print(f'    {t}: {type(e).__name__}')
+        time.sleep(0.3)
+    if not kr.get('kospi'):
+        raise RuntimeError('코스피 종가를 못 받음')
+    return [], {'mkt': {'kr': kr, 'cm': cm, 'n': sum(map(len, kr.values())) + len(cm)}}
+
+
 # ── 미국 테마 종목 (주간선물 탭 '미국 테마'). 미국장 마감 뒤 06:30 수집이면 그날 낮 동안 쓸 값이 된다 ──
 USQ = ['FTNT', 'OKTA', 'CRWD', 'PANW', 'LAES', 'IONQ', 'QUBT', 'RGTI', 'CRWV', 'NBIS', 'IREN', 'APLD',
        'VRT', 'GEV', 'ETN', 'CEG', 'SPCX', 'RKLB', 'ASTS', 'PL', 'COHR', 'LITE', 'ANET', 'CIEN',
@@ -501,6 +730,8 @@ SOURCES = {
     'bea': ('미 경제분석국(BEA)', 'https://www.bea.gov/news/schedule/full', bea),
     'census': ('미 인구조사국(Census)', 'https://www.census.gov/economic-indicators/calendar-listview.html', census),
     'dart': ('금감원 DART 증권신고서', 'https://dart.fss.or.kr/dsab007/main.do', dart),
+    'behav': ('DART 기업 행동 공시·안전마진', 'https://dart.fss.or.kr/dsac001/mainY.do', behav),
+    'mkt': ('실시간 시세 보정(종가·근월물)', 'https://finance.yahoo.com/', mkt),
     'usq': ('미국 테마 종목 시세(Yahoo)', 'https://finance.yahoo.com/', usq),
     'news': ('일정별 원문 기사(Google 뉴스)', 'https://news.google.com/', news),
     'bok': ('한국은행 금통위', 'https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755', bok),
@@ -525,7 +756,7 @@ def main(argv):
                     seen.add((x['d'], x['t'])); uniq.append(x)
             items += uniq
             if ext: extra.update(ext)
-            n = len(uniq) or sum(len(v) if isinstance(v, list) else len(v.get('q', v)) for v in (ext or {}).values() if isinstance(v, (list, dict)))
+            n = len(uniq) or sum(len(v) if isinstance(v, list) else v['n'] if isinstance(v.get('n'), int) else len(v.get('q', v)) for v in (ext or {}).values() if isinstance(v, (list, dict)))
             sources[sid] = {'label': label, 'url': url, 'ok': True, 'n': n, 'at': now}
             print(f'  ✓ {label}: {n}건')
         except Exception as e:                       # 실패한 출처는 지난 결과 유지

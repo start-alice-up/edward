@@ -7,6 +7,7 @@ on:
   schedule:
     - cron: '30 21 * * *'   # 매일 06:30 (한국시간) = 21:30 UTC
     - cron: '10 1 * * *'    # 매일 10:10 (한국시간): 미국 시간외 거래가 끝난 값으로 미국 테마만 다시
+    - cron: '10 7 * * 1-5'  # 평일 16:10 (한국시간): 오늘 국내 종가·원자재 근월물 배율 (실시간 시세 보정)
   workflow_dispatch:
     inputs:
       sources:
@@ -41,7 +42,7 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           DART_API_KEY: ${{ secrets.DART_API_KEY }}   # 저장소 Settings > Secrets and variables > Actions 에 넣은 키
-          SOURCES: ${{ github.event.schedule == '10 1 * * *' && 'usq' || inputs.sources }}
+          SOURCES: ${{ github.event.schedule == '10 1 * * *' && 'usq mkt' || github.event.schedule == '10 7 * * 1-5' && 'mkt' || inputs.sources }}
         run: |
           # 출처 이름(영문 소문자·숫자)만 넘긴다
           ARGS=$(printf '%s' "$SOURCES" | tr -cd 'a-z0-9 ')
@@ -49,20 +50,22 @@ jobs:
 
       - name: 바뀌었으면 커밋
         # 수집하는 동안 다른 커밋이 올라왔을 수 있다. 올리기 직전에 최신 main 을 받아
-        # 그 위에 이번 수집 결과(data/collected.json)만 얹고 버전 번호를 다시 맞춘 뒤 올린다. 그 사이 또 바뀌면 세 번까지 다시.
+        # 그 위에 이번 수집 결과(data/collected.json, data/behav.json)만 얹고 버전 번호를 다시 맞춘 뒤 올린다. 그 사이 또 바뀌면 세 번까지 다시.
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
           cp data/collected.json "$RUNNER_TEMP/collected.json"
+          cp data/behav.json "$RUNNER_TEMP/behav.json" 2>/dev/null || true
           for i in 1 2 3; do
             git fetch -q origin main
             git reset -q --hard origin/main
             cp "$RUNNER_TEMP/collected.json" data/collected.json
+            [ -f "$RUNNER_TEMP/behav.json" ] && cp "$RUNNER_TEMP/behav.json" data/behav.json
             python tools/stamp.py
-            if git diff --quiet -- data/collected.json index.html; then
+            if git diff --quiet -- data/collected.json data/behav.json index.html && [ -z "$(git ls-files -o --exclude-standard data)" ]; then
               echo "바뀐 내용 없음"; exit 0
             fi
-            git add data/collected.json index.html
+            git add data/collected.json data/behav.json index.html
             git commit -q -m "일정 수집 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
             if git push -q origin HEAD:main; then exit 0; fi
             echo "올리는 사이에 main 이 바뀜, 다시 시도 ($i)"; sleep 5

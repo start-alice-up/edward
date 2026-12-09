@@ -130,7 +130,7 @@ function makeCharts(sess) {
       c.set({ start: w.ax, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k, axis: sess.axis });
       c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : fresh ? `${sess.closedTag} · 지금 값 실시간` : sess.closedTag, live: open || !!fresh });
       c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려집니다`);
-      kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1 };
+      kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1, day: KS.day };
     } catch (e) {
       c.head({ tag: '연결 오류 · 재시도 중' });
       if (!KS) c.overlay('다시 연결하는 중입니다');
