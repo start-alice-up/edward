@@ -23,8 +23,18 @@ function makeCharts(sess) {
   const win = now => { const w = sess.win(now); w.kEnd = w.start + sess.kEndOff; w.wk = w.start + sess.wkOff; return w; };
 
   let root, charts = {}, timers = [], px = {}, KS = null, us = {}, busy = false, failAt = 0, kospi = null;
-  let cfg = { ratio: DEF_RATIO, fut: null, adj: null };
+  /* 주간 선물 종가는 날짜마다 하나라서 두 탭이 같이 쓴다 (12/8 종가 = 12/8 야간·12/9 주간의 기준).
+   * 당일 보정은 탭마다 따로. */
+  const FUT_KEY = 'mn-fut-close', RATIO_KEY = 'mn-kospi-ratio';
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let cfg = { adj: null };
   try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY)) || {}); } catch (e) {}
+  if (cfg.fut) { const fc = load(FUT_KEY, {}); if (!fc[cfg.fut.day]) fc[cfg.fut.day] = cfg.fut.v; save(FUT_KEY, fc); delete cfg.fut; }   // 예전 저장 방식 옮기기
+  if (cfg.ratio) { if (!load(RATIO_KEY, 0)) save(RATIO_KEY, cfg.ratio); delete cfg.ratio; }
+  save(CFG_KEY, cfg);
+  const futOf = day => +load(FUT_KEY, {})[day] || 0;
+  const ratio = () => +load(RATIO_KEY, 0) || DEF_RATIO;
 
   const marks = w => sess.marks(w);
   const at = (arr, t) => { let p = null; for (const [x, v] of arr) { if (x <= t) p = v; else break; } return p; };
@@ -46,9 +56,9 @@ function makeCharts(sess) {
     const A = { e: arr(ce), n: arr(cn), k: arr(ck) };
     const ref = { e: at(A.e, RB), n: at(A.n, RB), k: at(A.k, RB) };
     if (!ref.e || !ref.n || !ref.k) throw new Error('기준 시각 시세 없음');
-    const day = Util.kDate(R), adj = cfg.fut && cfg.fut.day === day && cfg.fut.v > 0 ? cfg.fut.v / ref.k : 1;
+    const day = Util.kDate(R), fut = futOf(day), adj = fut > 0 ? fut / ref.k : 1;
     const b = cfg.adj && cfg.adj.day === day ? Math.max(-0.005, Math.min(0.005, cfg.adj.v / 100)) : 0;
-    KS = { win: w, R, day, ref, adj, b, base: ref.k * adj, points: [] };
+    KS = { win: w, R, day, ref, adj, b, fut, base: ref.k * adj, points: [] };
     for (const [t, v] of A.e) {
       if (t < w.start || t > to) continue;
       const n = at(A.n, t); if (n) KS.points.push([t, est(v, n, at(A.k, t))]);
@@ -60,6 +70,7 @@ function makeCharts(sess) {
     if (busy) return; busy = true;
     try {
       const now = Date.now();
+      if (KS && futOf(KS.day) !== KS.fut) KS = null;        // 다른 탭에서 종가를 고쳤으면 다시 계산
       if (!KS || win(now).start !== KS.win.start) {
         if (now - failAt < 15000) return;
         try { await initK(); } catch (e) { failAt = Date.now(); throw e; }
@@ -70,7 +81,7 @@ function makeCharts(sess) {
       c.set({ start: w.start, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k });
       c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : '장 종료', live: open });
       c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려집니다`);
-      kospi = val == null ? null : { v: val / KS.adj * cfg.ratio, r: val / KS.base - 1 };
+      kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1 };
     } catch (e) {
       c.head({ tag: '연결 오류 · 재시도 중' });
       if (!KS) c.overlay('다시 연결하는 중입니다');
@@ -107,13 +118,13 @@ function makeCharts(sess) {
     } catch (e) { c.head({ tag: '불러오기 실패 · 재시도 중' }); }
   }
 
-  // ── 설정: 주간 선물 종가, 코스피 환산비율 ──
+  // ── 설정: 주간 선물 종가, 당일 보정, 코스피 환산비율(두 탭 공용) ──
   function paintCfg() {
     const f = root && root.querySelector('.nc-cfg'); if (!f || f.contains(document.activeElement)) return;
-    const mine = KS && cfg.fut && cfg.fut.day === KS.day;
-    f.elements.fut.value = mine ? cfg.fut.v : '';
+    const mine = KS && futOf(KS.day) > 0;
+    f.elements.fut.value = mine ? futOf(KS.day) : '';
     f.elements.fut.placeholder = KS ? KS.ref.k.toFixed(2) : '';
-    f.elements.ratio.value = cfg.ratio;
+    f.elements.ratio.value = ratio();
     f.elements.adj.value = KS && cfg.adj && cfg.adj.day === KS.day ? cfg.adj.v : '';
     f.querySelector('small').textContent = KS
       ? `기준일 ${Util.md(KS.R)} · 15:45 KR200 ${KS.ref.k.toFixed(2)} · 선물환산 ${KS.adj.toFixed(5)}${mine ? '' : ' (종가 미입력)'}`
@@ -122,11 +133,19 @@ function makeCharts(sess) {
   function onSubmit(e) {
     const f = e.target.closest('.nc-cfg'); if (!f) return;
     e.preventDefault();
-    const fut = +f.elements.fut.value, ratio = +f.elements.ratio.value, b = +f.elements.adj.value;
-    cfg.fut = fut > 0 && KS ? { day: KS.day, v: fut } : null;
+    const fut = +f.elements.fut.value, b = +f.elements.adj.value;
+    let r = +f.elements.ratio.value;
+    /* 원본처럼 환산비율을 매일 09:00 에 다시 맞춘다: 09:00 실제 코스피 ÷ (09:00 추정치 ÷ 선물환산) */
+    const k9 = f.elements.k9 ? +f.elements.k9.value : 0;
+    if (k9 > 0 && KS) {
+      const p9 = at(KS.points, KS.win.start + Util.H);
+      if (p9) r = Math.round(k9 / (p9 / KS.adj) * 1000) / 1000;
+      f.elements.k9.value = '';
+    }
+    if (KS) { const fc = load(FUT_KEY, {}); if (fut > 0) fc[KS.day] = fut; else delete fc[KS.day]; save(FUT_KEY, fc); }
     cfg.adj = b && KS ? { day: KS.day, v: b } : null;
-    if (ratio > 0) cfg.ratio = ratio;
-    try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (x) {}
+    if (r > 0) save(RATIO_KEY, r);
+    save(CFG_KEY, cfg);
     document.activeElement.blur();
     KS = null; failAt = 0; tickK();          // 기준이 바뀌었으니 처음부터 다시 계산
   }
@@ -143,6 +162,7 @@ function makeCharts(sess) {
           <label>주간 선물 종가 <input name="fut" type="number" step="0.01" min="0"></label>
           <label>당일 보정(%) <input name="adj" type="number" step="0.01" min="-0.5" max="0.5" placeholder="0"></label>
           <label>코스피 환산비율 <input name="ratio" type="number" step="0.001" min="0"></label>
+          ${sess.id === 'day' ? '<label title="입력하면 09:00 추정치로 환산비율을 다시 계산합니다">09:00 실제 코스피 <input name="k9" type="number" step="0.01" min="0"></label>' : ''}
           <button>적용</button><small></small>
         </form>
         ${US.map(u => `<h2 class="lv-h">${u.title}</h2><div data-c="${u.coin}"></div>`).join('')}`;

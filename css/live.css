@@ -71,3 +71,9 @@
 .nc-cfg button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; }
 .nc-cfg button:hover { border-color: var(--iris-light); }
 .nc-cfg small { font-variant-numeric: tabular-nums; }
+
+/* 휴대폰: 원본처럼 패널을 화면 끝까지 붙여 조금이라도 크게 */
+@media (max-width: 640px) {
+  .view:has(> .lv-panel) { margin: 0 -12px; }
+  .lv-panel { border-radius: 0; }
+}
