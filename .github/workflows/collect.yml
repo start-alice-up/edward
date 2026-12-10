@@ -49,6 +49,7 @@ jobs:
           python tools/collect.py $ARGS
 
       - name: 바뀌었으면 커밋
+        id: commit
         # 수집하는 동안 다른 커밋이 올라왔을 수 있다. 올리기 직전에 최신 main 을 받아
         # 그 위에 이번 수집 결과(data/collected.json, data/behav.json)만 얹고 버전 번호를 다시 맞춘 뒤 올린다. 그 사이 또 바뀌면 세 번까지 다시.
         run: |
@@ -67,7 +68,17 @@ jobs:
             fi
             git add data/collected.json data/behav.json index.html
             git commit -q -m "일정 수집 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
-            if git push -q origin HEAD:main; then exit 0; fi
+            if git push -q origin HEAD:main; then echo "pushed=1" >> "$GITHUB_OUTPUT"; exit 0; fi
             echo "올리는 사이에 main 이 바뀜, 다시 시도 ($i)"; sleep 5
           done
           exit 1
+
+      - name: Vercel 다시 배포
+        # 비공개 저장소는 Vercel 무료 요금제에서 봇(github-actions)이 만든 커밋의 자동 배포가 막힐 수 있다.
+        # 저장소 Secrets 에 VERCEL_DEPLOY_HOOK (Vercel 프로젝트 > Settings > Git > Deploy Hooks 에서 만든 주소)을 넣어 두면
+        # 수집 결과를 올린 뒤 직접 배포를 요청한다. 없으면 건너뛴다.
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$HOOK" ]; then curl -fsS -X POST "$HOOK" > /dev/null && echo "배포 요청함"; else echo "VERCEL_DEPLOY_HOOK 없음, 건너뜀"; fi
