@@ -15,7 +15,7 @@
 이 폴더(`C:\Users\USER\Claude Code\test`)에서 PowerShell로:
 
 ```powershell
-git remote add origin https://github.com/<내아이디>/marketnote.git
+git remote set-url origin https://github.com/start-alice-up/edward.git
 ```
 
 ```powershell
