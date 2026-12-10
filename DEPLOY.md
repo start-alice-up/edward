@@ -61,3 +61,16 @@ push하면 1~2분 안에 사이트가 바뀝니다. 브라우저가 예전 화�
 - **가설노트·메뉴 순서·다크 모드**는 기기(브라우저)마다 따로 저장됩니다. 서버로 나가지 않습니다.
 - **검색엔진**에는 뜨지 않도록 `noindex`를 넣어 두었습니다. 다만 주소를 아는 사람은 누구나 열 수 있습니다.
 - 저장소가 공개이므로 코드와 수집 자료(`data/`)도 공개됩니다. 키·비밀번호는 절대 파일로 넣지 마세요.
+
+## Vercel 로 배포하기 (GitHub Pages 대신, 또는 함께)
+빌드 과정이 없는 정적 사이트라 설정 없이 올라갑니다. 데이터 수집은 그대로 GitHub Actions 가 하고,
+수집 결과가 커밋될 때마다 Vercel 이 저절로 다시 배포합니다.
+
+1. vercel.com → **Sign Up** → **Continue with GitHub** (start-alice-up 계정)
+2. **Add New… → Project** → `start-alice-up/edward` 옆 **Import**
+   (목록에 없으면 **Adjust GitHub App Permissions** 에서 이 저장소를 허용)
+3. **Framework Preset: Other** 그대로, Build Command·Output Directory 는 비워 둠 → **Deploy**
+4. 1분쯤 뒤 `https://edward-xxxx.vercel.app` 같은 주소가 나옵니다.
+   주소를 바꾸려면 프로젝트 → **Settings → Domains** 에서 `원하는이름.vercel.app` 으로 추가 (비어 있는 이름만 됨)
+
+GitHub Pages 를 안 쓸 거면 저장소 → Settings → Pages 를 꺼 두고, `.github/workflows/pages.yml` 을 지워도 됩니다.

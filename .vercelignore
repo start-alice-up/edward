@@ -1,0 +1,7 @@
+# Vercel 에는 사이트 파일(index.html css js img logos data)만 올린다. 수집기·설정·안내 문서는 빼기
+tools
+.github
+.claude
+.env*
+DEPLOY.md
+README.md
