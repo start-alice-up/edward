@@ -1,94 +1,87 @@
 {
- "generated": "2026-12-12 11:54",
+ "generated": "2026-12-13 07:36",
  "sources": {
   "ksd": {
    "label": "한국예탁결제원 의무보유 해제",
    "url": "https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release",
    "ok": true,
    "n": 0,
-   "at": "2026-12-12 07:35"
+   "at": "2026-12-13 07:36"
   },
   "i38": {
    "label": "38커뮤니케이션 신규상장",
    "url": "https://www.38.co.kr/html/fund/index.htm?o=nw",
    "ok": true,
    "n": 20,
-   "at": "2026-12-12 07:35"
+   "at": "2026-12-13 07:36"
   },
   "fomc": {
    "label": "미 연준 FOMC",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "ok": true,
-   "n": 12,
-   "at": "2026-12-12 07:35"
+   "n": 11,
+   "at": "2026-12-13 07:36"
   },
   "bea": {
    "label": "미 경제분석국(BEA)",
    "url": "https://www.bea.gov/news/schedule/full",
    "ok": true,
    "n": 9,
-   "at": "2026-12-12 07:35"
+   "at": "2026-12-13 07:36"
   },
   "census": {
    "label": "미 인구조사국(Census)",
    "url": "https://www.census.gov/economic-indicators/calendar-listview.html",
    "ok": true,
-   "n": 48,
-   "at": "2026-12-12 07:35"
+   "n": 49,
+   "at": "2026-12-13 07:36"
   },
   "bok": {
    "label": "한국은행 금통위",
    "url": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755",
-   "ok": true,
+   "ok": false,
    "n": 1,
-   "at": "2026-12-12 07:35"
+   "at": "2026-12-12 07:35",
+   "err": "HTTPError: 502 Server Error: Bad Gateway for url: https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?mtgSe=A&menuNo=200755&pYear=2026",
+   "tried": "2026-12-13 07:36"
   },
   "dart": {
    "label": "금감원 DART 증권신고서",
    "url": "https://dart.fss.or.kr/dsab007/main.do",
    "ok": true,
    "n": 12,
-   "at": "2026-12-12 07:35"
+   "at": "2026-12-13 07:36"
   },
   "usq": {
    "label": "미국 테마 종목 시세(Yahoo)",
    "url": "https://finance.yahoo.com/",
    "ok": true,
    "n": 32,
-   "at": "2026-12-12 11:54"
+   "at": "2026-12-13 07:36"
   },
   "news": {
    "label": "일정별 원문 기사(Google 뉴스)",
    "url": "https://news.google.com/",
    "ok": true,
-   "n": 425,
-   "at": "2026-12-12 07:35"
+   "n": 404,
+   "at": "2026-12-13 07:36"
   },
   "behav": {
    "label": "DART 기업 행동 공시·안전마진",
    "url": "https://dart.fss.or.kr/dsac001/mainY.do",
    "ok": true,
-   "n": 2825,
-   "at": "2026-12-12 07:35"
+   "n": 2756,
+   "at": "2026-12-13 07:36"
   },
   "mkt": {
    "label": "실시간 시세 보정(종가·근월물)",
    "url": "https://finance.yahoo.com/",
    "ok": true,
    "n": 41,
-   "at": "2026-12-12 11:54"
+   "at": "2026-12-13 07:36"
   }
  },
  "items": [
-  {
-   "d": "2026-10-28",
-   "t": "美) FOMC 기준금리 결정 (29일 03:00)",
-   "h": 1,
-   "c": "- FOMC 10월 27~28일 회의 결과(성명서) 발표, 30분 뒤 의장 기자회견.\n- 발표 : 28일 14:00(미 동부) = 한국시간 29일 03:00\n- 출처 : 미 연방준비제도 FOMC 일정",
-   "key": "FOMC.*(결정|발표)",
-   "src": "fomc",
-   "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-  },
   {
    "d": "2026-10-29",
    "t": "美) 3분기 GDP 속보치 (29일 21:30)",
@@ -889,6 +882,15 @@
    "key": "FOMC.*의사록",
    "src": "fomc",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+  },
+  {
+   "d": "2027-07-01",
+   "t": "美) 5월 건설지출 (1일 23:00)",
+   "h": 0,
+   "c": "- 미 상무부 인구조사국 5월 건설지출 발표.\n- 발표 : 한국시간 1일 23:00\n- 출처 : 미 인구조사국(Census) 발표 일정",
+   "key": "건설지출",
+   "src": "census",
+   "url": "https://www.census.gov/economic-indicators/calendar-listview.html"
   }
  ],
  "extra": {
@@ -1907,132 +1909,6 @@
    "miss": []
   },
   "news": {
-   "美) FOMC 금리결정 (10일 04:00)": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMiiAFBVV95cUxQWkZpak8tVHJjZ3dKY0d4WUhLZ2wza25qYmtnTWxtWlJmbjl3S0UwOUhzUVIxYlpRaW5EZHpTcGozRUJLNm5TYUFTSjN4UjFMbUFFZi1rUEVWbHdMaF9HMVpMNGdiRXB2RlhmYkV4eDk2cVZPRHk1Tk9IQVBwSkJtaG4tRTRGei10?oc=5",
-    "h": "미국 FOMC 기준금리 결정 요약 · 2026.10.29.",
-    "s": "네이버 프리미엄콘텐츠",
-    "d": "Thu, 29 Oct 2026 07:00:00 GMT"
-   },
-   "美) 11월 기존주택판매 (10일 00:00)": {
-    "at": "2026-12-12",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5ETmRzeEJkZ19zbkxLbS15TDE2WjZ0Y1dJbjhmSUk0QTNmQmJxSldpV3F0WTRPM2psUzMzOFJBUjB2MlVsTTJJNEREYUhHcmVGMVV4cGlETkoyc0VRRE5QbnJrSEpERDN4SkdZOF9TYVk?oc=5",
-    "h": "美 11월 기존주택 판매 전월比 6.2% 감소…모기지금리 영향",
-    "s": "연합인포맥스",
-    "d": "Wed, 09 Dec 2026 17:27:24 GMT"
-   },
-   "美) 브로드컴 실적발표 (10일 07:00)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "정부 제2우주센터 입지 의결": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "3분기 국민소득(잠정)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "SM C&C 거래정지(주식병합)": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMickFVX3lxTFBiNGpiZHp6VVEzWThyVmhFQ3NmWEIyY0JKMTFrLVpwdHJqblRNalZWS01heURTaDloNkpXMnc2N3A0Sjd5N0JCRE5RSnRrZ3JlclY1WTdmQnBQT2VDYTN2bW5WWnlPVlJacjlvejhvSHRfQQ?oc=5",
-    "h": "SM C&C, 주식병합에 따른 주권매매거래정지 예고",
-    "s": "톱스타뉴스",
-    "d": "Fri, 04 Dec 2026 08:03:06 GMT"
-   },
-   "우진비앤지 추가상장(유상증자)": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMickFVX3lxTE1NVGZnNV9wMGx6d2o0TnJ2R3ZhVUVla0JIY3NlNS1TVUt6a0VrSXBzc1E3LVdYUVVGSjhZbzhmdy1RQUExVUlaM0p2RnNqamhTaFBYT0swN0NYSjVURy12UnNzYXRJODdCMzZPT3ZmSVAtZw?oc=5",
-    "h": "우진비앤지, 유상증자 제3자배정 추가상장 결정",
-    "s": "톱스타뉴스",
-    "d": "Tue, 08 Dec 2026 08:18:25 GMT"
-   },
-   "엑스페릭스 추가상장(유상증자)": {
-    "at": "2026-12-12",
-    "v": 3,
-    "err": "HTTPError"
-   },
-   "리튬포어스 추가상장(유상증자)": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMickFVX3lxTE9rWFJ2cFZUUkNGZmRObFUxdlhUNGtxREViWEQ4N1ZGNW1FaUY3ZFFtV2xzYm1YeVhGRERpZ280S21XZWk2N3U5aS01WVdwcDJCaERiNlJ2MGh4eVlqcUVKV1dMOF9fXzVxM1BvZ1ZLYTlfQQ?oc=5",
-    "h": "리튬포어스, 유상증자 제3자배정 추가상장 예정",
-    "s": "톱스타뉴스",
-    "d": "Thu, 03 Dec 2026 07:05:02 GMT"
-   },
-   "美) 주간 MBA 모기지 신청건수 (9일 21:00)": {
-    "at": "2026-12-12",
-    "v": 3,
-    "err": "HTTPError"
-   },
-   "美) 10월 도매재고지수 (10일 00:00)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "美) 주간 원유재고 (10일 00:30)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "日) 11월 공작기계수주(예비치) (9일 15:00)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "엔비디아 분기보고서 제출 마감일": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMidkFVX3lxTE5yNGtPNlBOT0lJWUM3TXg0UlU1ZVhtUFFSUW45WkdITkE3d3FFRVlPdDBPNC1pYWNWNWppODFfYi1vd3FzX3FTZGgtSHhLREloaF9td1l6a016RDRCMnY2aHFCbDQ5SWt3ZndOZzVSV2t2YXRJSVE?oc=5",
-    "h": "[1209주요일정] 엔비디아 분기보고서 제출 마감일 등",
-    "s": "인포스탁데일리",
-    "d": "Tue, 08 Dec 2026 21:00:00 GMT"
-   },
-   "아시아개발은행(ADB), 2026년 아시아경제전망(보충전망) 발표": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "비상경제본부 회의 겸 경제관계장관회의": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE9KUEtPaG4wNjQ1X2lCaFNKMEtSdEpJbmVlUkJ6NUhvN3ZEZDJPMWZwTlc5b2Q5VlZ0TldaZjlZSmRRcFJYRWdyUnZCZy1fNm5JWTZDenZkMzFmYW1y?oc=5",
-    "h": "정부서울청사에서 열린 비상경제본부 회의, 경제관계장관회의 겸 서비스산업발전 TF",
-    "s": "뉴스핌",
-    "d": "Wed, 14 Oct 2026 07:00:00 GMT"
-   },
-   "코리아 테크 페스티벌": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMiswFBVV95cUxOUlZ4SlcwWWJ2cUJiaFNtdGNpczR1WEVpdnhEbTFTbk93SWZUcUVTVUZRdU9BWUFBMEpza0t5YkFGWkEtSU8ydnd2UkVxOE40VnhCcTMxWUpCUVlkenFjTUhhMWlLcmlFZmZHME02UFlabVZ3VENNb1lnSEdzbDFNX294YXA1R1pWamU3aFkzQ0JMWGYydktwMktUYTdmdDZYR3VMekxORXJiNWpSellvQlFOcw?oc=5",
-    "h": "현대차·기아, ‘코리아 테크 페스티벌’서 고객 중심 PBV 핵심 기술 선보인다 | 뉴스 | 현대자동차그룹",
-    "s": "Hyundai Motor Group",
-    "d": "Wed, 09 Dec 2026 01:00:00 GMT"
-   },
-   "고바이오랩 추가상장(주식전환)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "에이엘로봇 추가상장(주식매수선택권행사)": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "美 하원, 셧다운 방지용 임시예산안 표결 진행": {
-    "at": "2026-12-09",
-    "v": 3,
-    "u": "https://news.google.com/rss/articles/CBMidEFVX3lxTE56bHJEbTRIM1EtRXJyN0Y5eTViVk5DMDUxd01sRnRUWW1hLWJkYzBrTnd1UENWaktlWHFOWVRhQUNjVFZsUEhxQ1N4bHROR19iQW5iVmJmOU9xOEZRQmZ3NzR5Qlo2RVNCN0I3SGFZTnNsR2sy?oc=5",
-    "h": "미 하원, 셧다운 방지용 임시예산안 마련",
-    "s": "연합뉴스 한민족센터",
-    "d": "Wed, 09 Dec 2026 03:56:27 GMT"
-   },
-   "SK하이닉스 70만주 자기주식매매 신청": {
-    "at": "2026-12-12",
-    "v": 3
-   },
-   "세미콘 재팬 2026(SEMICON Japan 2026)": {
-    "at": "2026-12-11",
-    "v": 3
-   },
    "KTE 공모 철회 (청약·상장 취소)": {
     "at": "2026-12-11",
     "v": 3
@@ -2175,6 +2051,10 @@
    },
    "유튜브 프로그램 '대통령의 Y' 2화 방영": {
     "at": "2026-12-11",
+    "v": 3
+   },
+   "SK하이닉스 70만주 자기주식매매 신청": {
+    "at": "2026-12-12",
     "v": 3
    },
    "피델릭스 거래재개(상장유지 결정)": {
@@ -3855,8 +3735,8 @@
    }
   },
   "behav": {
-   "n": 2825,
-   "corps": 1206,
+   "n": 2756,
+   "corps": 1189,
    "margin": 136,
    "file": "data/behav.json"
   },
