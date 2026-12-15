@@ -47,7 +47,7 @@ App.register('home', (() => {
       { id: 'gas', name: '천연가스', u: '$/MMBtu', k: 'px', coin: 'xyz:NATGAS', d: 3 },
     ]],
   ];
-  const ICON = { day: '☀️', live: '🌙', main: '🗓️', flow: '💰', adr: '🌡️', lock: '🔓', subs: '📝', val: '⚖️', note: '📓', exp: '🚢' };
+  const ICON = { news: '📰', day: '☀️', live: '🌙', main: '🗓️', flow: '💰', adr: '🌡️', lock: '🔓', subs: '📝', val: '⚖️', note: '📓', exp: '🚢' };
   const DOW = '일월화수목금토';
   let el, timer = 0, itimer = 0, D = null, OWN = null;
   const $ = s => el.querySelector(s);
@@ -66,6 +66,18 @@ App.register('home', (() => {
         <section class="card hm-card hm-quotes">
           <header class="hm-h"><h2>주요 시세</h2><small id="hmQSub"></small><a class="hm-more" data-go="live" id="hmLiveGo">자세히 ›</a></header>
           <div class="hm-q" id="hmQ">${QUOTES.map(q => `<button type="button" class="hm-qi" data-q="${q.id}" data-go="live"><span class="hm-qn">${q.name}<i class="hm-qb"></i></span><b class="hm-qv">—</b><span class="hm-qp"></span><small class="hm-qs"></small></button>`).join('')}</div>
+        </section>
+        <section class="card hm-card hm-quotes" id="hmMktCard" hidden>
+          <header class="hm-h"><h2>시장 현황</h2><small id="hmMktSub"></small></header>
+          <div class="hm-mk">
+            <div class="hm-mkc"><h3>누가 사고 팔았나 <small>오늘 순매수 · 억원</small></h3><div id="hmTrend"></div></div>
+            <div class="hm-mkc"><h3>해외 지수 <small>미국은 지난밤 마감 · 아시아는 15분 지연</small></h3><div class="hm-wd" id="hmWorld"></div></div>
+            <div class="hm-mkc hm-mkw"><h3>코스피 시가총액 상위 <small>누르면 주가 그래프</small></h3><div class="hm-top" id="hmTop"></div></div>
+          </div>
+        </section>
+        <section class="card hm-card hm-quotes" id="hmNewsCard" hidden>
+          <header class="hm-h"><h2>방금 나온 증시 뉴스</h2><small id="hmNewsSub"></small><a class="hm-more" data-go="news">뉴스 전체 ›</a></header>
+          <ul class="hm-news" id="hmNews"></ul>
         </section>
         <section class="card hm-card hm-quotes">
           <header class="hm-h"><h2>주요 지표</h2><small id="hmISub">해외 거래소 실시간 · 5초마다</small></header>
@@ -200,6 +212,43 @@ App.register('home', (() => {
     }));
   }
 
+  // ── 시장 현황 (api/market: 네이버 증권 첫 화면 항목) ──
+  const WNAME = { '.DJI': '다우', '.IXIC': '나스닥', '.INX': 'S&P500', '.SOX': '필라 반도체', '.N225': '닛케이', '.HSI': '항셍', '.SSEC': '상해종합', '.VIX': 'VIX 공포' };
+  const sgn = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + n2(Math.abs(v), d);
+  const ud = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+  let mktOff = false, mktAt = 0, newsOff = false, newsAt = 0;
+  async function market() {
+    if (mktOff || Date.now() - mktAt < 25000) return;
+    mktAt = Date.now();
+    let d;
+    try { const r = await fetch('api/market', { cache: 'no-store' }); if (r.status === 404) { mktOff = true; return; } d = await r.json(); } catch (e) { return; }
+    if (!d || !d.trend) return;
+    $('#hmMktCard').hidden = false;
+    $('#hmMktSub').textContent = `${Util.hm(d.t)} 기준 · 네이버 증권`;
+    const row = (name, t, vol) => t ? `<div class="hm-tr"><b>${name}</b>${[['개인', t.p], ['외국인', t.f], ['기관', t.i]].map(([n, v]) =>
+      `<span><small>${n}</small><em class="${ud(v)}">${sgn(v)}</em></span>`).join('')}<span><small>거래대금</small><em>${vol ? n2(vol / 1e12, 1) + '조' : '—'}</em></span></div>` : '';
+    const tk = d.trend.kospi, day = tk && tk.day ? `${+tk.day.slice(4, 6)}/${+tk.day.slice(6)}` : '';
+    $('#hmTrend').innerHTML = row('코스피', tk, d.vol && d.vol.KOSPI) + row('코스닥', d.trend.kosdaq, d.vol && d.vol.KOSDAQ) +
+      `<p class="hm-note">${day} 기준. 빨강은 순매수(샀다), 파랑은 순매도(팔았다)입니다. 외국인·기관이 함께 사는 날은 지수가 오르기 쉽습니다.</p>`;
+    $('#hmWorld').innerHTML = d.world.map(w => `<div class="hm-w" title="${esc(w.name)} · ${w.open ? '거래 중' : '마감'}${w.delay ? ` · ${w.delay}분 지연` : ''}">
+      <span>${esc(WNAME[w.c] || w.name)}${w.open ? '<i class="hm-dot"></i>' : ''}</span><b>${n2(w.p)}</b><em class="${ud(w.r)}">${sgn(w.r, 2)}%</em></div>`).join('');
+    $('#hmTop').innerHTML = d.top.map((s, i) => `<a class="hm-tp" href="https://m.stock.naver.com/domestic/stock/${esc(s.c)}/total" data-stock="${esc(s.c)}" data-stock-name="${esc(s.name)}" title="시가총액 ${esc(s.cap || '')} · 누르면 주가 그래프">
+      <i>${i + 1}</i><span>${esc(s.name)}</span><b>${s.p.toLocaleString('ko-KR')}</b><em class="${ud(s.r)}">${sgn(s.r, 2)}%</em></a>`).join('');
+  }
+
+  // ── 방금 나온 뉴스 (api/news). 전체는 뉴스 탭 ──
+  async function news() {
+    if (newsOff || Date.now() - newsAt < 5 * 60000) return;
+    newsAt = Date.now();
+    let d;
+    try { const r = await fetch('api/news'); if (r.status === 404) { newsOff = true; return; } d = await r.json(); } catch (e) { return; }
+    if (!d || !d.items || !d.items.length) return;
+    const T = Object.fromEntries(d.topics);
+    $('#hmNewsCard').hidden = false;
+    $('#hmNewsSub').textContent = `${Util.hm(d.t)} 기준`;
+    $('#hmNews').innerHTML = d.items.slice(0, 6).map(n => `<li><a href="${esc(n.u)}" target="_blank" rel="noopener"><i class="hm-nk k-${n.k}">${esc(T[n.k] || '')}</i><span>${esc(n.h)}</span><small>${esc(n.s)} · ${Util.hm(n.d)}</small></a></li>`).join('');
+  }
+
   // ── 주요 지표 ──
   async function indicators() {
     let all;
@@ -313,10 +362,10 @@ App.register('home', (() => {
   return {
     mount(root) { el = root; build(); load(); },
     show() {
-      paintHead(); quotes(); indicators();
+      paintHead(); quotes(); indicators(); market(); news();
       if (D) { events(); subs(); locks(); }    // 자정을 넘겨 다시 보면 오늘 기준으로
       clearInterval(timer);
-      timer = setInterval(() => { paintHead(); quotes(); }, 7000);     // 국내 실시간 시세가 7초 간격으로 바뀐다
+      timer = setInterval(() => { paintHead(); quotes(); market(); news(); }, 7000);     // 국내 실시간 시세가 7초 간격으로 바뀐다
       clearInterval(itimer);
       itimer = setInterval(() => { Quote.load(); indicators(); }, 5000);       // 지표는 5초마다
     },

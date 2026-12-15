@@ -78,7 +78,7 @@
     $('#bhBody').innerHTML = vis.map(c => {
       const pos = Object.keys(CAT).filter(k => k !== 'risk' && c.cats[k]);
       return `<tr class="bh-r${open === c.code ? ' on' : ''}" data-c="${c.code}">
-        <td class="bh-nm"><b>${esc(c.n)}</b><small>${MKT[c.m]} · ${c.s}</small></td>
+        <td class="bh-nm"><button type="button" class="stk-btn" data-stock="${c.s}" data-stock-name="${esc(c.n)}" title="주가 그래프 보기"><b>${esc(c.n)}</b></button><small>${MKT[c.m]} · ${c.s}</small></td>
         <td><div class="bh-bs"><span class="bh-k" title="서로 다른 행동 종류 수">${c.k}</span>${pos.map(k => badge(k, c.cats[k])).join('')}${c.cats.risk ? badge('risk', c.cats.risk) : ''}</div></td>
         ${margin(c)}
         <td class="bh-last">${md(c.last)}</td></tr>` + (open === c.code ? detail(c) : '');

@@ -7,11 +7,12 @@
  *   Quote.cm('xyz:CL')          { r 배율, pc 전일 정산가, y 월물 } 또는 null  (원자재: investing 과 같은 월물)
  */
 const Quote = (() => {
-  let data = null, at = 0, busy = null, off = false;
+  let data = null, at = 0, tried = 0, busy = null, off = false;
   async function load() {
     if (off) return null;
-    if (data && Date.now() - at < 6000) return data;
     if (busy) return busy;
+    if (Date.now() - tried < 6000) return data;          // 실패했더라도 6초 안에는 다시 부르지 않는다 (연달아 호출 방지)
+    tried = Date.now();
     busy = fetch('api/quote', { cache: 'no-store' })
       .then(r => { if (r.status === 404) { off = true; return null; } return r.ok ? r.json() : null; })
       .then(d => { if (d && d.kr) { data = d; at = Date.now(); } return data; })

@@ -245,7 +245,7 @@ const makeCal = VIEW => {
     const L = lockList(d), dow = DOW[(FIRST_DOW + d - 1) % 7];
     const G = [['lk', '🔒 보호예수 해제', L.filter(x => x.kind === '보호예수')], ['hw', '🏦 기관 의무확약 해제', L.filter(x => x.kind !== '보호예수')]].filter(g => g[2].length);
     const tot = L.reduce((a, x) => a + shN(x), 0);
-    const row = x => `<div class="prow lprow ${isBig(x) ? 'big' : ''}"><div class="pr static"><span class="ptm">${manTxt(x.sh)}</span><span class="ptx"><b>${esc(x.name)}</b>${isBig(x) ? '<em class="pbig">대량</em>' : ''}${x.ver ? '<em class="pver" title="예탁결제원 보도자료와 일치">✓</em>' : ''}</span><span class="pkind">${x.kind === '보호예수' ? (x.pct ? `상장주식의 ${x.pct}%` : '') : esc(x.kind.replace('기관확약 ', '확약 '))}</span></div></div>`;
+    const row = x => `<div class="prow lprow ${isBig(x) ? 'big' : ''}"><div class="pr static"><span class="ptm">${manTxt(x.sh)}</span><span class="ptx"><b data-stock-q="${esc(x.name)}" title="주가 그래프 보기" style="cursor:pointer">${esc(x.name)}</b>${isBig(x) ? '<em class="pbig">대량</em>' : ''}${x.ver ? '<em class="pver" title="예탁결제원 보도자료와 일치">✓</em>' : ''}</span><span class="pkind">${x.kind === '보호예수' ? (x.pct ? `상장주식의 ${x.pct}%` : '') : esc(x.kind.replace('기관확약 ', '확약 '))}</span></div></div>`;
     return `<div class="ph"><b>${MONTH}월 ${d}일 (${dow}) 보호예수 해제</b><span>${L.length}종목 · 합계 ${manTxt(tot)}</span><button class="px" type="button" aria-label="닫기">×</button></div>
       <div class="pbody">${G.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('')}</div>`;
   }
@@ -267,7 +267,7 @@ const makeCal = VIEW => {
     const href = x => x.rcp ? `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${x.rcp}` : x.url || 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release';
     const tip = x => x.rcp ? 'DART 증권발행실적보고서 원문 열기' : x.url ? '예탁결제원 보도자료 원문 열기' : '예탁결제원 보도자료 목록 열기';
     $('.list').innerHTML = notice + `<div class="lhead"><span>종목</span><span>구분</span><span>해제 물량</span></div>` +
-      L.map(x => `<div class="lrow ${x.kind !== '보호예수' ? 'hw' : ''}"><b><a class="lsrc" href="${esc(href(x))}" target="_blank" rel="noopener noreferrer" title="${tip(x)}">${esc(x.name)}</a>${x.ver ? '<span class="ver" title="예탁결제원 보도자료와 일치">✓</span>' : ''}${x.own ? '<span class="tag own">직접수집</span>' : ''}</b><span class="lkind">${esc(x.kind)}${x.ld ? `<small>상장 ${x.ld.slice(2).replace(/-/g, '.')}</small>` : x.pct ? `<small>상장주식의 ${x.pct}%</small>` : ''}</span><span class="lpct">${manTxt(x.sh)}</span></div>`).join('') +
+      L.map(x => `<div class="lrow ${x.kind !== '보호예수' ? 'hw' : ''}"><b><a class="lsrc" href="${esc(href(x))}" target="_blank" rel="noopener noreferrer" title="${tip(x)}">${esc(x.name)}</a><button type="button" class="stk-chip" data-stock-q="${esc(x.name)}" title="주가 그래프 보기">차트</button>${x.ver ? '<span class="ver" title="예탁결제원 보도자료와 일치">✓</span>' : ''}${x.own ? '<span class="tag own">직접수집</span>' : ''}</b><span class="lkind">${esc(x.kind)}${x.ld ? `<small>상장 ${x.ld.slice(2).replace(/-/g, '.')}</small>` : x.pct ? `<small>상장주식의 ${x.pct}%</small>` : ''}</span><span class="lpct">${manTxt(x.sh)}</span></div>`).join('') +
       `<div class="lnote">보호예수: 한국예탁결제원 월간 「의무보유등록 해제 예정」 보도자료 · 기관확약: DART 증권발행실적보고서 '의무보유확약기간별 배정현황' 기준, 상장일+확약기간(주말·휴장일이면 다음 거래일)</div>`;
   }
 

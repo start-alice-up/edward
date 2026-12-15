@@ -67,7 +67,7 @@ function makeLive(sess) {
       <article class="lv-card" id="lv-${x.id}">
         <header>
           <span class="lv-logo" style="--c:${x.color}">${x.logo}<img src="logos/${x.sub}.png" alt="${x.name} 로고" width="42" height="42" onerror="this.remove()"></span>
-          <div class="lv-name"><b>${x.name}</b><small>${x.sub}</small></div>
+          <div class="lv-name"${x.unit === 'krw' ? ` data-stock="${x.sub}" data-stock-name="${x.name}" title="주가 그래프 보기" style="cursor:pointer"` : ''}><b>${x.name}</b><small>${x.sub}</small></div>
           <div class="lv-chg"><b data-f="pct"></b><small data-f="amt"></small></div>
         </header>
         <div class="lv-px"><span data-f="px">—</span>${x.unit === 'krw' ? '<small>원</small>' : ''}</div>
