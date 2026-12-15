@@ -77,7 +77,7 @@ function makeLive(sess) {
     root.innerHTML = `<div class="lv-panel">
       <div class="lv-top">
         <div class="lv-box">원/달러 환율 <b id="lvFx">—</b><small id="lvFxNote"></small></div>
-        <div class="lv-box" title="선물 추정치 × 코스피 환산비율">${sess.ekLabel} <b id="lvEk">—</b><span id="lvEkc"></span></div>
+        <div class="lv-box" id="lvEkBox" title="선물 추정치 × 코스피 환산비율"><span id="lvEkL">${sess.ekLabel}</span> <b id="lvEk">—</b><span id="lvEkc"></span></div>
         <div class="lv-info"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5v.01"/></svg><span>${sess.info}</span></div>
       </div>
       <h2 class="lv-h">아시아 주요종목<small>${sess.asiaSub}</small>
@@ -91,7 +91,7 @@ function makeLive(sess) {
       ${sess.id === 'day' ? '<div id="lvQsWrap" hidden><h2 class="lv-h">미국 테마<small id="lvQsSub">거래대금 큰 순</small></h2><div class="lv-qs" id="lvQs"></div></div>' : ''}
       <div class="lv-disc">
         <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
-        <p>가격은 해외 거래소 Hyperliquid에서 거래된 가격이고, 등락률 기준도 같은 거래소의 기준 시각 가격이라 국내 종가와 다를 수 있습니다.</p>
+        <p>한국거래소 정규장(09:00~15:30) 동안 삼성전자·SK하이닉스·코스피는 실제 거래소 시세(전일 종가 대비)를, 그 밖의 시간과 해외 종목은 해외 거래소 Hyperliquid 가격을 보여 줍니다.</p>
         <p>차트는 ${sess.range}만 그립니다. 그 밖의 시간에도 가격·등락률은 해외 거래소 시세로 계속 바뀝니다.</p>
       </div></div>`;
   }
@@ -140,7 +140,9 @@ function makeLive(sess) {
     const k = x.unit === 'krw' ? fx : x.unit === 'jpy' ? jpy : 1;  // 표시 통화로 바꾸는 배수
     if (!k) return;
 
-    const v = s.usd * k, px = f('px');
+    /* 한국거래소 정규장 중이면 실제 거래소 가격과 전일 종가 (investing.com 과 같은 값). 그 밖엔 해외 거래소 가격 */
+    const K = x.unit === 'krw' && typeof Quote !== 'undefined' ? Quote.kr(x.sub) : null, real = !!(K && K.open);
+    const v = real ? K.p : s.usd * k, px = f('px');
     const text = x.unit === 'krw' ? '₩' + won(v) : x.unit === 'jpy' ? '¥' + won(v) : withDec('$' + n2(v));
     if (px.innerHTML !== text) {
       if (s.shown != null && v !== s.shown) {                    // 값이 바뀌면 잠깐 번쩍
@@ -153,18 +155,19 @@ function makeLive(sess) {
     let dir = '';
     /* 15:30 대비 종목은 거래소 공식 종가가 있으면 그것을 기준으로 (해외 거래소 15:30 가격은 실제 종가와 조금씩 다르다) */
     const close = x.base === 'kr' && s.baseT && typeof Najuda !== 'undefined' ? Najuda.krClose(x.id, Util.kDate(s.baseT)) : null;
-    if (close || s.base) {
-      const b = close || s.base * k, diff = v - b, pct = (v / b - 1) * 100;
+    if (real || close || s.base) {
+      const b = real ? K.pc : close || s.base * k, diff = v - b, pct = (v / b - 1) * 100;
       dir = Math.abs(diff) < (x.unit ? 0.5 : 0.005) ? '' : diff > 0 ? 'up' : 'down';
       const a = Math.abs(diff), arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
       f('pct').textContent = (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
       f('amt').textContent = arrow + (x.unit === 'krw' ? won(a) + '원' : x.unit === 'jpy' ? '¥' + won(a) : '$' + n2(a));
-      el.title = x.base === 'kr' ? `${Util.md(s.baseT)} ${close ? '종가 ' + (x.unit === 'jpy' ? '¥' : '₩') + won(close) : '15:30'} 대비` : `${Util.mdw(s.baseT)} ${Util.hm(s.baseT)} 대비`;
+      el.title = real ? `한국거래소 실시간 · 전일 종가 ₩${won(K.pc)} 대비` : x.base === 'kr' ? `${Util.md(s.baseT)} ${close ? '종가 ' + (x.unit === 'jpy' ? '¥' : '₩') + won(close) : '15:30'} 대비` : `${Util.mdw(s.baseT)} ${Util.hm(s.baseT)} 대비`;
     }
     el.classList.toggle('is-up', dir === 'up'); el.classList.toggle('is-down', dir === 'down');
 
     const wk = f('wk');
-    if (s.wk && now >= sess.wkAt(win)) {
+    if (real) wk.innerHTML = '<span class="lv-real">한국거래소 실시간</span> 전일 종가 대비';
+    else if (s.wk && now >= sess.wkAt(win)) {
       const r = (s.usd / s.wk - 1) * 100, t = r > 0.005 ? 'up' : r < -0.005 ? 'down' : '';
       wk.innerHTML = `장마감 대비 <b class="${t}">${r > 0 ? '+' : ''}${r.toFixed(2)}%</b>`;
     } else if (wk.firstChild) wk.textContent = '';
@@ -201,8 +204,9 @@ function makeLive(sess) {
     const k = ctx[FX_COIN], hl = k && +(k.oraclePx || k.markPx);
     const j = ctx[JPY_COIN], jp = j && +(j.midPx || j.markPx); if (jp > 50) jpy = jp;
     let saved = null; try { saved = JSON.parse(localStorage.getItem('mn-fx-' + sess.id)); } catch (e) {}
-    if (hl > 500) {           // 구간 밖이어도 실시간 환율이 있으면 그것으로 (가격도 실시간이므로)
-      fx = hl; fxNote = '';
+    const Q = typeof Quote !== 'undefined' && Quote.fx('usd');      // investing 과 같은 외환시장 시세가 있으면 그것을 먼저
+    if (Q || hl > 500) {      // 구간 밖이어도 실시간 환율이 있으면 그것으로 (가격도 실시간이므로)
+      fx = Q ? Q.p : hl; fxNote = '';
       if (win.live) try { localStorage.setItem('mn-fx-' + sess.id, JSON.stringify({ end: win.end, v: fx })); } catch (e) {}
     } else if (!win.live && saved && saved.end === win.end) { fx = saved.v; fxNote = '마감'; }
     else if (!fxBusy && (!fx || (!win.live && fxNote !== '마감'))) {
@@ -219,11 +223,24 @@ function makeLive(sess) {
       } catch (e) {} finally { fxBusy = false; }
     }
     root.querySelector('#lvFx').textContent = fx ? n2(fx) + '원' : '—';
-    root.querySelector('#lvFxNote').textContent = fxNote;
+    const F = typeof Quote !== 'undefined' && Quote.fx('usd'), ne = root.querySelector('#lvFxNote');   // 전일 종가 대비 (investing 과 같은 기준)
+    if (F && fx && !fxNote) { const r = fx / F.pc - 1; ne.textContent = (r >= 0 ? '+' : '') + (r * 100).toFixed(2) + '%'; ne.className = r > 0.00005 ? 'up' : r < -0.00005 ? 'down' : ''; ne.title = `전일 종가 ${n2(F.pc)}원 대비`; }
+    else { ne.textContent = fxNote; ne.className = ''; ne.title = ''; }
   }
 
   function paintEk() {
-    const k = charts.kospi(), el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'); if (!k) return;
+    const el = root.querySelector('#lvEk'), ce = root.querySelector('#lvEkc'), lb = root.querySelector('#lvEkL'), box = root.querySelector('#lvEkBox');
+    const KO = typeof Quote !== 'undefined' && Quote.kr('KOSPI');
+    if (KO && KO.open) {                // 정규장 중엔 추정이 아니라 실제 코스피
+      const c = KO.p - KO.pc, r = KO.p / KO.pc - 1;
+      lb.textContent = '코스피 (실시간)'; box.title = '한국거래소 실시간 · 전일 종가 대비';
+      el.textContent = n2(KO.p);
+      ce.className = c > 0 ? 'up' : c < 0 ? 'down' : '';
+      ce.textContent = `${c > 0 ? '▲' : c < 0 ? '▼' : ''} ${n2(Math.abs(c))}  ${r > 0 ? '+' : ''}${(r * 100).toFixed(2)}%`;
+      return;
+    }
+    lb.textContent = sess.ekLabel; box.title = '선물 추정치 × 코스피 환산비율';
+    const k = charts.kospi(); if (!k) return;
     /* 실제 코스피 종가가 있으면 종가 × (1 + 선물 추정 등락률). 없으면 원본처럼 추정 지수 × 환산비율 */
     const kc = typeof Najuda !== 'undefined' && Najuda.krClose('kospi', k.day), v = kc ? kc * (1 + k.r) : k.v;
     const c = v - v / (1 + k.r);
@@ -267,6 +284,7 @@ function makeLive(sess) {
     else if (!wkKey.startsWith(loadKey) && now >= sess.wkAt(win) + 20e3 && ITEMS.some(x => S[x.id].base && !S[x.id].wk)) {
       wkKey = loadKey + ':wk'; loadAll();                          // 장마감 시각(15:30·06:00)을 지나면 5분 주기를 기다리지 않고 바로 기준을 받는다
     }
+    if (typeof Quote !== 'undefined') Quote.load();                // 실제 거래소 시세 (6초에 한 번만 실제로 받는다)
     updateFx(win);
     ITEMS.forEach(x => paint(x, win, now));
     paintEk();

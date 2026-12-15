@@ -75,9 +75,11 @@ const Najuda = (() => {
    * krClose('smsn', '2026-12-09') → 182400. 아직 못 받았으면 null (그때는 거래소 가격 기준 그대로) */
   const mkt = () => (own && own.extra && own.extra.mkt) || {};
   const krClose = (k, day) => { const m = mkt().kr; return (m && m[k] && +m[k][day]) || null; };
-  const cmRatio = coin => { const c = mkt().cm, r = c && c[coin] && +c[coin].r; return r > 0.8 && r < 1.25 ? r : 1; };
+  const live = coin => typeof Quote !== 'undefined' && Quote.cm(coin);      // 서버 함수가 방금 맞춘 배율이 있으면 그것 먼저
+  const cmRatio = coin => { const L = live(coin); if (L) return L.r; const c = mkt().cm, r = c && c[coin] && +c[coin].r; return r > 0.8 && r < 1.25 ? r : 1; };
   // 원자재 전일 정산가: 수집한 거래일(미국 동부, 18:00 ET 에 다음 거래일)이 지금 거래일과 같을 때만
   const cmPrev = coin => {
+    const L = live(coin); if (L && +L.pc > 0) return +L.pc;
     const c = mkt().cm, x = c && c[coin]; if (!x || !(+x.pc > 0)) return null;
     const sd = new Date(Date.now() + 6 * 3600e3).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     return x.sd === sd ? +x.pc : null;

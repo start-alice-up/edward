@@ -11,9 +11,17 @@
 .hm-empty { margin: 4px 0; font-size: 13.5px; color: var(--muted); list-style: none; }
 
 /* 주요 시세 */
-.hm-q { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.hm-qi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--muted) 7%, transparent); }
-.hm-qn { font-size: 13px; font-weight: 700; color: var(--muted); }
+.hm-q { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.hm-qi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--muted) 7%, transparent);
+  border: 1px solid transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.hm-qi:hover { border-color: var(--line); background: color-mix(in srgb, var(--muted) 11%, transparent); }
+.hm-qn { font-size: 13px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.hm-qn { white-space: nowrap; min-width: 0; }
+.hm-qb { flex-shrink: 0; white-space: nowrap; font-style: normal; font-size: 10px; font-weight: 800; border-radius: 4px; padding: 0 4px; line-height: 15px; }
+.hm-qb:empty { display: none; }
+.hm-qb.live { color: #fff; background: #16a34a; }
+.hm-qb.est { color: var(--muted); border: 1px solid var(--line); }
+.hm-qs { font-size: 11px; color: var(--muted); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.7em; }
 .hm-qv { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.3px; }
 .hm-qp { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1.3em; }
 .hm-qp.up, .hm-list .up { color: var(--up); }
@@ -75,6 +83,7 @@
 :root[data-theme="dark"] .hm-ll li.big b, :root[data-theme="dark"] .hm-ll li.big span { color: #f08595; }
 :root[data-theme="dark"] .hm-ll li.hw small { color: #85a8f0; }
 
+@media (max-width: 1100px) { .hm-q { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .hm-q { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .hm-grid { grid-template-columns: 1fr; }

@@ -515,7 +515,8 @@ def behav():
 #      등락률은 네이버처럼 전일 정산가(pc) 대비. pc 는 거래일 sd 에만 맞다 (다음 거래일이 시작되면 화면은 원래 방식으로)
 # 지수는 네이버(거래소 공식), 종목은 Yahoo: 네이버 종목 일봉·현재가는 넥스트레이드 시간외(~20:00) 가격이 섞여 15:30 정규장 종가와 다르다
 MKT_KR = {'kospi': 'index/KOSPI', 'k200': 'index/KPI200', 'smsn': '005930.KS', 'skhx': '000660.KS', 'kiox': '285A.T'}
-MKT_CM = {'xyz:CL': 'CL=F', 'xyz:BRENTOIL': 'brent', 'xyz:GOLD': 'GC=F', 'xyz:SILVER': 'SI=F', 'xyz:COPPER': 'copper', 'xyz:NATGAS': 'NG=F'}
+# 원자재는 investing.com 과 같은 월물에 맞춘다 (api/quote.js 의 CM 과 같은 규칙. 화면은 그쪽 실시간 값을 먼저 쓰고, 이 값은 대비용)
+MKT_CM = {'xyz:CL': 'wti', 'xyz:BRENTOIL': 'brent', 'xyz:GOLD': 'GC=F', 'xyz:SILVER': 'SI=F', 'xyz:COPPER': 'HG=F', 'xyz:NATGAS': 'NG=F'}
 MCODE = 'FGHJKMNQUVXZ'
 
 
@@ -531,10 +532,14 @@ def _lastbiz(y, m, back=0):
 
 
 def _front(kind, day):
-    """네이버가 보여 주는 근월물과 같은 월물의 Yahoo 기호. Yahoo 의 BZ=F·HG=F 는 네이버보다 일찍 다음 월물로 넘어간다.
-    브렌트: M월물은 M-2월 마지막 영업일에 끝난다.  구리: M월물은 M월 마지막에서 3번째 영업일에 끝난다."""
+    """investing.com 이 보여 주는 월물의 Yahoo 기호.
+    브렌트: M월물은 M-2월 마지막 영업일에 끝난다.  WTI: M월물은 M-1월 22일 무렵 끝나고, investing 은 그 열흘쯤 전(12일)에 다음 월물로 넘어간다.
+    구리(네이버 기준, 지금은 안 씀): M월물은 M월 마지막에서 3번째 영업일에 끝난다."""
     y, m = day.year, day.month
-    if kind == 'brent':
+    if kind == 'wti':
+        k = 1 if day.day < 12 else 2
+        sym, ex = 'CL', 'NYM'
+    elif kind == 'brent':
         k = 2 if day <= _lastbiz(y, m) else 3
         sym, ex = 'BZ', 'NYM'
     else:

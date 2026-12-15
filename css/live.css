@@ -113,3 +113,8 @@
 .lv-qs .qp.up { background: color-mix(in srgb, var(--up) var(--a, 10%), transparent); }
 .lv-qs .qp.down { background: color-mix(in srgb, var(--down) var(--a, 10%), transparent); }
 .lv-qs .qsc.up, .lv-qs .qsc.down, .lv-qs .qhalf.up, .lv-qs .qhalf.down { color: inherit; }
+/* 한국거래소 정규장 중 실제 거래소 시세 표시 */
+.lv-wk:has(.lv-real) { font-size: 12px; font-weight: 600; }
+.lv-real { display: inline-block; font-size: 10.5px; font-weight: 800; color: #fff; background: #16a34a; border-radius: 4px; padding: 0 5px; margin-right: 4px; }
+#lvFxNote.up { color: var(--up); font-weight: 700; }
+#lvFxNote.down { color: var(--down); font-weight: 700; }
