@@ -167,3 +167,11 @@ button.nt-tag { border: 0; background: none; padding: 0; font: inherit; font-siz
 .nt-tile { min-width: 0; }
 .nt-tile b, .nt-tile small { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .nt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nt-tile { padding: 12px; } .nt-tile b { font-size: 17px; } }
+
+/* 공매도 · 손절가 */
+.nt-flag.short { color: var(--down); }
+.nt-sl { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--iris-light); }
+.nt-sl[hidden] { display: none; }
+.nt-sres[hidden] { display: none; }
+.nt-sres em { font-style: normal; font-weight: 700; }
+.nt-tbl small { color: var(--muted); }

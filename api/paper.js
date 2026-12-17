@@ -1,5 +1,6 @@
 /* 모의투자용 시세 (Vercel 서버 함수, 주소: /api/paper) — 네이버 증권, 국내 주식만
  *   ?q=삼성                    종목 검색 → { items: [{ code, name, market }] }
+ *   ?top=1                     오늘 거래대금 상위 10종목 → { items: [{ code, name, p, r 등락률, val 거래대금 }] }
  *   ?codes=005930,000660       현재가 → { q: { 코드: { name, p 현재가, pc 전일 종가, open 정규장 거래 중?, at } } }
  *   ?code=005930&from=YYYYMMDDHHMM
  *                              주문 뒤의 시세 흐름 → { q, min: [[YYYYMMDDHHMM, 시, 고, 저, 종]], day: [[YYYYMMDD, 시, 고, 저, 종]] }
@@ -44,6 +45,12 @@ module.exports = async (req, res) => {
       const r = await get(`https://ac.stock.naver.com/ac?q=${encodeURIComponent(name)}&target=stock`);
       const items = ((r && r.items) || []).filter(x => x.nationCode === 'KOR' && CODE.test(x.code)).slice(0, 8).map(x => ({ code: x.code, name: x.name, market: x.typeName || '' }));
       return send(res, 200, { items }, 's-maxage=600');
+    }
+    if (Q.top) {                                                             // 오늘 거래대금 상위 (돈이 몰린 종목). ETF·ETN 은 뺀다
+      const r = await get('https://m.stock.naver.com/api/stocks/priceTop/all?page=1&pageSize=40');
+      const items = ((r && r.stocks) || []).filter(x => x.stockEndType === 'stock' && CODE.test(x.itemCode)).slice(0, 10)
+        .map(x => ({ code: x.itemCode, name: x.stockName, p: num(x.closePrice), r: num(x.fluctuationsRatio), val: x.accumulatedTradingValueKrwHangeul || '' }));
+      return send(res, 200, { t: Date.now(), items }, 's-maxage=30, stale-while-revalidate=120');
     }
     if (Q.codes) {
       const codes = [...new Set(String(Q.codes).toUpperCase().split(',').filter(c => CODE.test(c)))].slice(0, 40);

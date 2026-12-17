@@ -3,7 +3,8 @@
  * 저장은 가설노트와 같은 곳(브라우저 localStorage)의 db.paper:
  *   { cash0 시작 자금, start 'YYYY-MM-DD', orders: [주문] }
  *   주문 { id, t 주문 시각(ms), sd 주문 때 장이 열려 있었으면 그 날짜, code, name, side 'buy'|'sell',
- *          type 'mkt' 시장가 | 'lmt' 예약가(지정가) | 'stop' 손절가(그 가격 이하로 내려오면 매도),
+ *          type 'mkt' 시장가 | 'lmt' 예약가(지정가) | 'stop' 손절가(보유는 그 가격 이하로 내려오면 매도, 공매도는 이상으로 오르면 갚기),
+ *          sl 진입 주문에 함께 적은 손절가(체결되면 손절 주문이 자동으로 걸린다), auto·parent 자동으로 걸린 손절 주문 표시,
  *          px 예약가·손절가, qty, tif 'day' 오늘만 | 'gtc' 기한까지, until 'YYYY-MM-DD', hid 연결 가설,
  *          st 'wait' 대기 | 'done' 체결 | 'cancel' 취소 | 'expire' 기한 만료 | 'reject' 거부, ft 체결 시각(ms), fp 체결가, why }
  * 잔고·보유 종목은 따로 저장하지 않고 체결된 주문을 순서대로 다시 계산한다(state).
@@ -11,7 +12,8 @@
  * 체결 규칙
  *   시장가  장이 열려 있으면 그 순간 가격. 닫혀 있으면 다음 장 첫 가격(시가).
  *   예약가  매수는 가격이 예약가 이하로, 매도는 이상으로 오면 체결. 시작부터 더 유리하면 그 가격(시가)에 체결.
- *   손절가  가격이 손절가 이하로 내려오면 매도. 시작부터 더 낮으면 그 가격(시가)에 체결.
+ *   손절가  가격이 손절가 이하로 내려오면 매도. 시작부터 더 낮으면 그 가격(시가)에 체결. (공매도는 반대로, 오르면 사서 갚는다)
+ *   공매도  보유하지 않은 종목을 팔면 공매도. 판 돈은 묶이고 같은 금액의 증거금이 더 필요하다. 사서 갚을 때 (판 가격 − 산 가격)이 손익.
  *   사이트를 닫아 둔 동안은 1분봉(최근 일주일쯤), 그보다 오래된 날은 일봉의 시가·고가·저가로 나중에 판정한다.
  *   일봉만 있는 주문 당일(장중에 낸 주문)은 주문 전 가격과 구분할 수 없어 판정하지 않는다(다음 거래일부터).
  *   수수료·세금, 호가 단위, 상·하한가, 거래 정지는 반영하지 않는다.
@@ -25,7 +27,8 @@ const Paper = (() => {
   // 한 봉(시·고·저)에서 이 주문이 체결되는 가격. 안 되면 null
   function hit(o, open, high, low) {
     if (o.type === 'mkt') return open;
-    if (o.type === 'stop') return open <= o.px ? open : low <= o.px ? o.px : null;
+    if (o.type === 'stop') return o.side === 'sell' ? (open <= o.px ? open : low <= o.px ? o.px : null)      // 보유 종목 손절: 내려오면 판다
+                                                    : (open >= o.px ? open : high >= o.px ? o.px : null);     // 공매도 손절: 올라오면 사서 갚는다
     if (o.side === 'buy') return open <= o.px ? open : low <= o.px ? o.px : null;
     return open >= o.px ? open : high >= o.px ? o.px : null;
   }
@@ -67,30 +70,39 @@ const Paper = (() => {
     return null;
   }
 
-  /* 체결된 주문을 시간순으로 다시 계산 → { cash, pos: { 코드: { name, qty, avg, hid } }, sells: [{ o, pnl, avg }] } */
+  /* 체결된 주문을 시간순으로 다시 계산 → { cash, pos: { 코드: { name, qty, avg, hid } }, closed: [{ o, pnl, avg }] }
+   * qty 가 음수면 공매도(먼저 판 수량). 한 종목에서 보유와 공매도를 동시에 갖지 않는다. */
   function state(p) {
-    const s = { cash: p.cash0, pos: {}, sells: [] };
+    const s = { cash: p.cash0, pos: {}, closed: [] };
     const done = p.orders.filter(o => o.st === 'done').sort((a, b) => a.ft - b.ft || a.t - b.t);
     for (const o of done) {
-      const h = s.pos[o.code] || (s.pos[o.code] = { name: o.name, qty: 0, avg: 0, hid: null });
-      if (o.side === 'buy') {
-        h.avg = (h.avg * h.qty + o.fp * o.qty) / (h.qty + o.qty); h.qty += o.qty; s.cash -= o.fp * o.qty;
+      const h = s.pos[o.code] || (s.pos[o.code] = { name: o.name, qty: 0, avg: 0, hid: null }), d = o.side === 'buy' ? o.qty : -o.qty;
+      s.cash -= d * o.fp;
+      if (h.qty === 0 || Math.sign(h.qty) === Math.sign(d)) {             // 새로 열거나 같은 방향으로 더하기 (분할 진입)
+        h.avg = (h.avg * Math.abs(h.qty) + o.fp * o.qty) / (Math.abs(h.qty) + o.qty); h.qty += d;
         if (o.hid) h.hid = o.hid;
-      } else {
-        s.sells.push({ o, avg: h.avg, pnl: (o.fp - h.avg) * o.qty });
-        h.qty -= o.qty; s.cash += o.fp * o.qty;
-        if (h.qty <= 0) delete s.pos[o.code];
+      } else {                                                            // 정리: 보유 매도 또는 공매도 갚기
+        s.closed.push({ o, avg: h.avg, pnl: (h.qty > 0 ? o.fp - h.avg : h.avg - o.fp) * o.qty });
+        h.qty += d;
+        if (h.qty === 0) delete s.pos[o.code];
       }
     }
     return s;
   }
-  // 대기 주문이 묶어 둔 것: 매수 주문 금액(예약가, 시장가는 주문 때 본 가격)과 매도 주문 수량
-  function held(p) {
-    const r = { cash: 0, qty: {} };
-    for (const o of p.orders) if (o.st === 'wait') {
-      if (o.side === 'buy') r.cash += (o.type === 'mkt' ? o.ref : o.px) * o.qty;
-      else r.qty[o.code] = (r.qty[o.code] || 0) + o.qty;
+  /* 지금 새 주문에 쓸 수 있는 것. px(코드) = 현재가(없으면 평균 단가).
+   *   cash  주문 가능 현금 = 현금 − 공매도 묶인 돈(판 돈 + 같은 금액의 증거금) − 대기 중인 새 진입 주문
+   *   sell[코드] / cover[코드]  대기 주문을 뺀, 팔 수 있는 보유 수량 / 갚을 수 있는 공매도 수량 */
+  function avail(p, px = () => null) {
+    const st = state(p), r = { st, cash: st.cash, sell: {}, cover: {}, lock: 0, wait: 0 };
+    for (const [c, h] of Object.entries(st.pos)) {
+      if (h.qty > 0) r.sell[c] = h.qty; else { r.cover[c] = -h.qty; r.lock += 2 * -h.qty * (px(c) || h.avg); }
     }
+    for (const o of p.orders) if (o.st === 'wait' && !(o.type === 'stop' && o.auto)) {     // 자동 손절 주문은 수량을 묶지 않는다 (직접 정리하면 함께 취소)
+      const h = st.pos[o.code], q = h ? h.qty : 0, price = o.type === 'mkt' ? o.ref : o.px;
+      if (o.side === 'buy') { if (q < 0) r.cover[o.code] -= o.qty; else r.wait += price * o.qty; }
+      else { if (q > 0) r.sell[o.code] -= o.qty; else r.wait += price * o.qty; }
+    }
+    r.cash = st.cash - r.lock - r.wait;
     return r;
   }
 
@@ -99,10 +111,19 @@ const Paper = (() => {
     const changed = [];
     results.filter(r => r.res).sort((a, b) => a.res.ft - b.res.ft).forEach(({ o, res }) => {
       if (res.st === 'done') {
-        const s = state(p), h = s.pos[o.code];
-        if (o.side === 'buy' && res.fp * o.qty > s.cash + 0.5) { Object.assign(o, { st: 'reject', ft: res.ft, why: '체결 시점에 현금이 모자랐습니다' }); changed.push(o); return; }
-        if (o.side === 'sell' && (!h || h.qty < o.qty)) { Object.assign(o, { st: 'reject', ft: res.ft, why: '체결 시점에 보유 수량이 모자랐습니다' }); changed.push(o); return; }
-        if (o.side === 'sell') { o.avg = h.avg; o.pnl = Math.round((res.fp - h.avg) * o.qty); if (!o.hid && h.hid) o.hid = h.hid; }
+        const s = state(p), h = s.pos[o.code], q = h ? h.qty : 0, d = o.side === 'buy' ? o.qty : -o.qty;
+        const closing = q !== 0 && Math.sign(q) !== Math.sign(d);
+        const no = why => { Object.assign(o, { st: 'reject', ft: res.ft, why }); changed.push(o); };
+        if (!closing && o.intent === 'close') return no('정리할 수량이 이미 없습니다');
+        if (closing) {
+          if (o.qty > Math.abs(q)) return no(o.side === 'sell' ? '체결 시점에 보유 수량이 모자랐습니다' : '체결 시점에 갚을 공매도 수량이 모자랐습니다');
+          o.avg = h.avg; o.pnl = Math.round((q > 0 ? res.fp - h.avg : h.avg - res.fp) * o.qty); o.close = q > 0 ? 'long' : 'short';
+          if (!o.hid && h.hid) o.hid = h.hid;
+        } else {
+          let lock = 0; for (const x of Object.values(s.pos)) if (x.qty < 0) lock += 2 * -x.qty * x.avg;
+          if (res.fp * o.qty > s.cash - lock + 0.5) return no(o.side === 'buy' ? '체결 시점에 현금이 모자랐습니다' : '체결 시점에 공매도 증거금이 모자랐습니다');
+          o.open = o.side === 'buy' ? 'long' : 'short';
+        }
       }
       Object.assign(o, res); changed.push(o);
     });
@@ -120,6 +141,7 @@ const Paper = (() => {
     } catch (e) { return null; }
   }
   const quotes = async codes => { const d = codes.length ? await api('codes=' + codes.join(',')) : null; return (d && d.q) || {}; };
+  const top = async () => { const d = await api('top=1'); return (d && d.items) || []; };
   const search = async q => { const d = await api('q=' + encodeURIComponent(q)); return (d && d.items) || []; };
   const flow = (code, t) => api(`code=${code}&from=${stamp(t)}`);
 
@@ -133,6 +155,6 @@ const Paper = (() => {
     return apply(p, wait.map(o => ({ o, res: data[o.code] ? evaluate(o, data[o.code], now) : null })));
   }
 
-  return { evaluate, state, held, apply, settle, quotes, search, flow, stamp, toMs, dash, get off() { return off; } };
+  return { evaluate, state, avail, apply, settle, quotes, search, top, flow, stamp, toMs, dash, get off() { return off; } };
 })();
 if (typeof module !== 'undefined') module.exports = Paper;
