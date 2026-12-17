@@ -2,7 +2,7 @@
    CLARITY_ID 에 Clarity 프로젝트 ID 를 넣으면 켜진다. 비어 있으면 아무것도 하지 않는다.
    ID 는 clarity.microsoft.com → 프로젝트 → 설정 → 개요 의 "프로젝트 ID" (영문·숫자 10자 안팎). */
 (function () {
-  var CLARITY_ID = '';
+  var CLARITY_ID = 'zubc2vgg81';
 
   // 내 PC 에서 띄운 화면은 기록하지 않는다
   var host = location.hostname;
