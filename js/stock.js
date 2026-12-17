@@ -136,10 +136,10 @@ const Stock = (() => {
       const r = await fetch('api/chart?' + (code ? 'code=' + encodeURIComponent(code) : 'q=' + encodeURIComponent(q)));
       if (r.status === 404 && !(r.headers.get('content-type') || '').includes('json')) { off = true; close(); return fallback(); }   // 서버 함수가 없는 곳
       const d = await r.json();
-      if (!r.ok || !d.rows) { $('#stkMsg').textContent = d.error || '차트를 불러오지 못했습니다.'; return; }
+      if (!r.ok || !d.rows) { $('#stkMsg').textContent = d.error || '차트를 불러오지 못했어요.'; return; }
       D = d; $('#stkMsg').textContent = '';
       head(); draw();
-    } catch (e) { $('#stkMsg').textContent = '차트를 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.'; }
+    } catch (e) { $('#stkMsg').textContent = '차트를 불러오지 못했어요. 잠시 뒤에 다시 눌러 주세요.'; }
   }
 
   // data-stock / data-stock-q 가 붙은 곳을 누르면 연다 (행 펼침 같은 다른 동작보다 먼저)

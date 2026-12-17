@@ -129,11 +129,11 @@ function makeCharts(sess) {
       if (fresh) { val = est(p[E].mid, p[N].mid, p[K] && p[K].mid); if (open) KS.points.push([now, val]); }
       c.set({ start: w.ax, end: w.end, points: KS.points, base: KS.base, baseLabel: sess.kBase, live: open, marks: marks(w).k, axis: sess.axis });
       c.head({ val, base: KS.base, wkRef: now >= w.kEnd ? at(KS.points, w.kEnd) : null, tag: open ? '실시간 · 7초' : fresh ? `${sess.closedTag} · 지금 값 실시간` : sess.closedTag, live: open || !!fresh });
-      c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려집니다`);
+      c.overlay(KS.points.length ? null : `${sess.opens}부터 추정 차트가 그려져요`);
       kospi = val == null ? null : { v: val / KS.adj * ratio(), r: val / KS.base - 1, day: KS.day };
     } catch (e) {
       c.head({ tag: '연결 오류 · 재시도 중' });
-      if (!KS) c.overlay('다시 연결하는 중입니다');
+      if (!KS) c.overlay('다시 연결하고 있어요');
     } finally { busy = false; }
   }
 
@@ -166,7 +166,7 @@ function makeCharts(sess) {
       const base = u.base && u.base.v, wk = now >= w.wk ? u.points.find(x => x[0] === w.wk - ivMs) : null;
       c.set({ start: w.ax, end: w.end, points: pts, base, baseLabel: `${Util.mdw(bt)} ${Util.hm(bt)} 기준`, live: w.live, marks: marks(w).us, axis: sess.axis });
       c.head({ val: last, base, wkRef: wk ? wk[1] : null, tag: w.live ? '실시간' : fresh ? `${sess.closedTag} · 지금 값 실시간` : sess.closedTag, live: w.live || !!fresh });
-      c.overlay(pts.length ? null : `${sess.opens} 이후 첫 체결이 들어오면 차트가 그려집니다`);
+      c.overlay(pts.length ? null : `${sess.opens} 이후 첫 체결이 들어오면 차트가 그려져요`);
     } catch (e) { c.head({ tag: '불러오기 실패 · 재시도 중' }); }
   }
 
@@ -224,7 +224,7 @@ function makeCharts(sess) {
           <label>주간 선물 종가 <input name="fut" type="number" step="0.01" min="0"></label>
           ${sess.simple ? '' : '<label>당일 보정(%) <input name="adj" type="number" step="0.01" min="-0.5" max="0.5" placeholder="0"></label>'}
           <label>코스피 환산비율 <input name="ratio" type="number" step="0.001" min="0"></label>
-          ${sess.id === 'day' ? '<label title="입력하면 09:00 추정치로 환산비율을 다시 계산합니다">09:00 실제 코스피 <input name="k9" type="number" step="0.01" min="0"></label>' : ''}
+          ${sess.id === 'day' ? '<label title="넣으면 09:00 추정치로 환산비율을 다시 계산해요">09:00 실제 코스피 <input name="k9" type="number" step="0.01" min="0"></label>' : ''}
           <button>적용</button><small></small>
         </form>
         ${US.map(u => `<h2 class="lv-h">${u.title}${sess.titleSuffix || ''}${sub}</h2><div data-c="${u.coin}"></div>`).join('')}`;

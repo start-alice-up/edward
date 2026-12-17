@@ -175,3 +175,11 @@ button.nt-tag { border: 0; background: none; padding: 0; font: inherit; font-siz
 .nt-sres[hidden] { display: none; }
 .nt-sres em { font-style: normal; font-weight: 700; }
 .nt-tbl small { color: var(--muted); }
+
+/* 미국 주식 · 시작 금액 바꾸기 */
+.nt-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+#ntTop .nt-chips { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+#ntTop .nt-chips small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.nt-note .nt-dot { margin-left: 2px; }
+.nt-tile b { overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 640px) { .nt-tile b { font-size: clamp(14px, 4.3vw, 17px); } }

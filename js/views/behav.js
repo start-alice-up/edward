@@ -65,9 +65,9 @@
           <span class="${g.mg >= 0 ? 'up' : 'down'}">안전마진 <b>${won(g.mg)}</b></span>
         </div>
         <p>${ncav > 0
-          ? `시가총액이 순유동자산(${won(ncav)})의 <b>${(c.ratio * 100).toFixed(0)}%</b> — 그레이엄은 ⅔(67%) 이하를 권했습니다. ${c.pass ? '<b class="up">기준 충족</b>' : '기준에는 못 미칩니다.'}`
-          : `부채총계가 유동자산보다 커서 순유동자산이 마이너스(${won(ncav)})입니다. 청산가치 기준으로는 안전마진이 없습니다.`}</p>
-      </div>` : '<div class="bh-calc"><p class="muted">안전마진은 행동 신호가 강한 상위 150개 회사만 계산합니다 (재무제표·주가 조회 수 제한).</p></div>';
+          ? `시가총액이 순유동자산(${won(ncav)})의 <b>${(c.ratio * 100).toFixed(0)}%</b> — 그레이엄은 ⅔(67%) 이하를 권했어요. ${c.pass ? '<b class="up">기준 충족</b>' : '기준에는 못 미쳐요.'}`
+          : `부채가 유동자산보다 많아서 순유동자산이 마이너스(${won(ncav)})예요. 청산가치로 보면 안전마진이 없어요.`}</p>
+      </div>` : '<div class="bh-calc"><p class="muted">안전마진은 행동 신호가 강한 상위 150개 회사만 계산해요. 재무제표와 주가를 조회할 수 있는 횟수가 정해져 있어서요.</p></div>';
     const tl = c.rows.map(r => `<li><time>${md(r.d)}</time>${badge(r.cat, 1)}<a href="${dartUrl(r.no)}" target="_blank" rel="noopener">${esc(r.nm)}</a></li>`).join('');
     return `<tr class="bh-det"><td colspan="5"><div class="bh-detw">${calc}<div class="bh-tl"><h4>공시 타임라인 <small>최근 ${B.days}일 · 누르면 DART 원문</small></h4><ul>${tl}</ul></div></div></td></tr>`;
   }
@@ -82,7 +82,7 @@
         <td><div class="bh-bs"><span class="bh-k" title="서로 다른 행동 종류 수">${c.k}</span>${pos.map(k => badge(k, c.cats[k])).join('')}${c.cats.risk ? badge('risk', c.cats.risk) : ''}</div></td>
         ${margin(c)}
         <td class="bh-last">${md(c.last)}</td></tr>` + (open === c.code ? detail(c) : '');
-    }).join('') || '<tr><td colspan="5" class="bh-empty">조건에 맞는 회사가 없습니다</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="bh-empty">조건에 맞는 회사가 없어요</td></tr>';
     $('#bhMore').hidden = L.length <= shown;
     $('#bhMore').textContent = `더 보기 (${(L.length - shown).toLocaleString('ko-KR')}개 남음)`;
   }
@@ -92,12 +92,12 @@
       <section class="hero bh-hero">
         <p class="hero-eyebrow">CORPORATE BEHAVIORAL DATA</p>
         <h1>기업 행동 신호</h1>
-        <p>공시로 드러난 기업의 행동을 모아, 여러 행동이 한꺼번에 나타나는 회사와 그레이엄 안전마진을 함께 봅니다.</p>
+        <p>공시에 드러난 기업의 움직임을 모았어요. 여러 움직임이 한꺼번에 나온 회사를 찾고, 그레이엄 안전마진도 같이 봐요.</p>
       </section>
       <section class="card bh-why">
-        <div><b>왜 행동인가</b><p>한국 시장은 공개 정보가 주가에 반영되기까지 시차가 있는 '약·준강형' 시장입니다. 재무제표 같은 과거 실적보다, 기업이 앞으로 하려는 일을 먼저 드러내는 행동이 사전 신호가 됩니다.</p></div>
-        <div><b>무엇을 세나</b><p>수주·시설투자·특허·인수합병·자사주·IR·최대주주 변동·경영진 교체. 한 가지보다 <em>서로 다른 행동이 동시에</em> 나타날 때 전략 변화일 가능성이 큽니다. 숫자 배지가 그 종류 수입니다.</p></div>
-        <div><b>안전마진</b><p>유동자산 − 부채총계 − 시가총액. 시가총액이 순유동자산의 ⅔ 이하면 그레이엄 기준 충족. 효율적인 시장에선 이것만으로 초과수익이 어렵기에 행동 신호와 함께 봅니다.</p></div>
+        <div><b>왜 행동인가</b><p>한국 시장은 공개된 정보가 주가에 반영되기까지 시간이 걸려요. 재무제표는 지나간 실적이지만, 기업의 행동은 앞으로 하려는 일을 먼저 보여 줘요.</p></div>
+        <div><b>무엇을 세나</b><p>수주·시설투자·특허·인수합병·자사주·IR·최대주주 변동·경영진 교체. 한 가지만 나올 때보다 <em>서로 다른 행동이 같이</em> 나올 때 전략이 바뀌는 중일 가능성이 커요. 숫자 배지가 그 종류 수예요.</p></div>
+        <div><b>안전마진</b><p>유동자산 − 부채총계 − 시가총액. 시가총액이 순유동자산의 ⅔ 이하면 그레이엄 기준을 채워요. 이것만으로는 수익을 내기 어려워서 행동 신호와 같이 봐요.</p></div>
       </section>
       <section class="card bh-main">
         <div class="bh-ctl">
@@ -138,14 +138,14 @@
       if (!r.ok) throw new Error(r.status);
       B = await r.json();
     } catch (e) {
-      $('#bhBody').innerHTML = '<tr><td colspan="5" class="bh-empty">아직 수집된 데이터가 없습니다 (python tools/collect.py behav)</td></tr>';
+      $('#bhBody').innerHTML = '<tr><td colspan="5" class="bh-empty">아직 수집한 자료가 없어요 (python tools/collect.py behav)</td></tr>';
       return;
     }
     prep(B);
     $('#bhCats').innerHTML = B.cats.map(([k, n]) => `<button data-k="${k}" style="--c:${COL[k]}">${esc(n)}</button>`).join('');
     const nm = LIST.filter(c => c.g).length;
     $('#bhSrc').innerHTML = `금감원 DART 공시 ${B.rows.length.toLocaleString('ko-KR')}건 (${md(B.from)}~${md(B.to)}, 코스피·코스닥, 정정 공시 제외) · ` +
-      `안전마진 ${nm}개 회사(최근 분기 재무제표 + 전일 종가, 보통주 기준) · ${esc(B.at)} 수집 · 투자 권유가 아닌 참고 자료입니다`;
+      `안전마진 ${nm}개 회사(최근 분기 재무제표 + 전일 종가, 보통주 기준) · ${esc(B.at)} 수집 · 투자 권유가 아니라 참고 자료예요`;
     render();
   }
 

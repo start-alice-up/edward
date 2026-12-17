@@ -90,9 +90,9 @@ function makeLive(sess) {
       <div class="lv-grid">${cards('big')}</div>
       ${sess.id === 'day' ? '<div id="lvQsWrap" hidden><h2 class="lv-h">미국 테마<small id="lvQsSub">거래대금 큰 순</small></h2><div class="lv-qs" id="lvQs"></div></div>' : ''}
       <div class="lv-disc">
-        <p>추정가는 해외 시세로 계산한 값이며 실제 시세와 차이가 날 수 있습니다. 공식 시세가 아닙니다.</p>
-        <p>한국거래소 정규장(09:00~15:30) 동안 삼성전자·SK하이닉스·코스피는 실제 거래소 시세(전일 종가 대비)를, 그 밖의 시간과 해외 종목은 해외 거래소 Hyperliquid 가격을 보여 줍니다.</p>
-        <p>차트는 ${sess.range}만 그립니다. 그 밖의 시간에도 가격·등락률은 해외 거래소 시세로 계속 바뀝니다.</p>
+        <p>추정가는 해외 시세로 계산한 값이라 실제 시세와 다를 수 있어요. 공식 시세가 아니에요.</p>
+        <p>국내 장이 열린 동안(09:00~15:30) 삼성전자, SK하이닉스, 코스피는 실제 거래소 시세가 나와요(전일 종가 대비). 그 밖의 시간과 해외 종목은 해외 거래소 Hyperliquid 가격이에요.</p>
+        <p>차트는 ${sess.range}만 그려요. 그 밖의 시간에도 가격과 등락률은 해외 거래소 시세로 계속 바뀌어요.</p>
       </div></div>`;
   }
 

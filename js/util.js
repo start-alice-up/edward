@@ -92,7 +92,7 @@ const Util = (() => {
       usBaseT: w => usCloseMorning(w.start - 12 * H) - MIN,
       wkAt: w => w.start + 12 * H, kEndAt: w => w.start + 12 * H, kIv: '1m', fxDay: w => kDate(w.start), closedTag: '장 종료',
       kTitle: '코스피200 야간선물', kBase: '주간 종가 기준', ekLabel: '예상 코스피', opens: '18:00', range: '평일 18:00부터 다음 날 07:59까지',
-      info: '<b>장마감 대비</b>는 한국 야간선물 종료 시각 <b>06:00</b> 기준입니다',
+      info: '<b>장마감 대비</b>는 야간선물이 끝나는 <b>06:00</b> 기준이에요',
       asiaSub: '정규장 마감(15:30) 가격 대비 · 원', overSub: '직전 야간 마감(05:59) 대비 · 달러',
       marks(w) {
         const uo = usOpenAt(w.start), m = [{ t: w.start + 12 * H, label: '한국 야간선물 종료', color: O }];
@@ -105,7 +105,7 @@ const Util = (() => {
       usBaseT: w => usCloseMorning(w.start - 2 * H) - MIN,
       wkAt: w => w.start + 7.5 * H, kEndAt: w => w.start + 7.75 * H, kIv: '1m', fxDay: w => kDate(w.start), closedTag: '장 종료',
       kTitle: '코스피200 주간선물', kBase: '전일 종가 기준', ekLabel: '코스피', opens: '08:00', range: '거래일 08:00부터 17:59까지',
-      info: '<b>장마감 대비</b>는 <b>15:30</b> 기준입니다 (주간선물 <b>15:45</b>)',
+      info: '<b>장마감 대비</b>는 <b>15:30</b> 기준이에요 (주간선물은 <b>15:45</b>)',
       asiaSub: '전일 정규장 마감(15:30) 가격 대비 · 원', overSub: '오늘 새벽 미국장 마감(05:59) 대비 · 달러',
       marks(w) {
         const a = [{ t: w.start + 45 * MIN, label: '주간선물 개장', color: G }, { t: w.start + H, label: '국내 정규장 시작', color: P, right: true }];
@@ -121,7 +121,7 @@ const Util = (() => {
       kTitle: '코스피200 야간선물 (주말)', titleSuffix: ' (주말)', kBase: '금 15:30 기준', ekLabel: '예상 코스피',
       opens: '토요일 06:00(서머타임 05:00)', range: '토 06:00부터 월 07:59까지(미국 서머타임이면 한 시간 앞당김)',
       chartSub: '토 06:00 ~ 월 07:59 (미국 서머타임 토 05:00 ~ 월 06:59)',
-      info: '<b>장마감 대비</b>는 한국선물 공식 종료 시각 <b>06:00</b> 기준입니다',
+      info: '<b>장마감 대비</b>는 야간선물이 끝나는 <b>06:00</b> 기준이에요',
       asiaSub: '정규장 종가 대비 · 토 06:00 ~ 월 07:59', overSub: '정규장 종가 대비 · 토 06:00 ~ 월 07:59',
       marks: w => { const m = [{ t: w.start + H, label: '미국선물 종료', color: P, right: true, row: 2 }, { t: w.start, label: '한국 야간선물 종료', color: O, right: true, row: 1 }]; return { k: m, us: m }; },
     },

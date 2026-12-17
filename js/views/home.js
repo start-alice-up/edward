@@ -82,7 +82,7 @@ App.register('home', (() => {
         <section class="card hm-card hm-quotes">
           <header class="hm-h"><h2>주요 지표</h2><small id="hmISub">해외 거래소 실시간 · 5초마다</small></header>
           <div class="hm-ind" id="hmInd">${IND.map(([g, rows]) => `<div class="hm-ig"><h3>${g}</h3>${rows.map(r => `<div class="hm-ir" data-i="${r.id}"><span class="hm-in">${r.name}${r.u ? `<small>${r.u}</small>` : ''}</span><b class="hm-iv">—</b><span class="hm-ip"></span></div>`).join('')}</div>`).join('')}</div>
-          <p class="hm-note">환율은 전일 종가, 금리는 미국장 마감(06:00) 대비 %p, 원자재는 전일 정산가 대비 · 원자재 값은 해외 거래소 실시간 가격을 네이버와 같은 근월물에 맞춘 것입니다 (하루 세 번 보정)</p>
+          <p class="hm-note">환율은 전일 종가, 금리는 미국장 마감(06:00) 대비 %p, 원자재는 전일 정산가 대비 · 원자재는 해외 거래소 실시간 가격을 네이버와 같은 근월물에 맞춘 값이에요 (하루 세 번 보정)</p>
         </section>
         <section class="card hm-card">
           <header class="hm-h"><h2>오늘 일정</h2><small id="hmEvN"></small><a class="hm-more" data-go="main">달력 ›</a></header>
@@ -126,11 +126,11 @@ App.register('home', (() => {
     $('#hmDate').textContent = `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 (${DOW[k.getUTCDay()]})`;
     const day = Util.dayWin(now).live, night = Util.nightWin(now).live, wk = Util.weekendMode(now);
     let s;
-    if (day && m >= 540 && m < 930) s = '국내 정규장이 열려 있습니다 (09:00~15:30) · 주간선물 탭에서 실시간으로 보세요';
-    else if (day) s = m < 540 ? '국내 장 시작 전입니다 · 09:00 개장' : '국내 정규장이 끝났습니다 · 18:00부터 야간선물';
-    else if (night) s = '야간선물 시간입니다 (18:00~다음 날 06:00) · 미국장 흐름을 확인하세요';
-    else if (wk) s = '주말입니다 · 월요일 아침까지 해외 시세로 추정한 값을 볼 수 있습니다';
-    else s = '오늘은 국내 증시 휴장일입니다';
+    if (day && m >= 540 && m < 930) s = '국내 장이 열려 있어요 (09:00~15:30) · 주간선물 탭에서 실시간으로 볼 수 있어요';
+    else if (day) s = m < 540 ? '국내 장이 아직 안 열렸어요 · 09:00에 열려요' : '국내 장이 끝났어요 · 18:00부터 야간선물';
+    else if (night) s = '야간선물 시간이에요 (18:00~다음 날 06:00) · 미국 장 흐름을 볼 수 있어요';
+    else if (wk) s = '주말이에요 · 월요일 아침까지는 해외 시세로 추정한 값이 나와요';
+    else s = '오늘은 국내 증시가 쉬어요';
     $('#hmState').textContent = s;
     const go = Util.startView(now);
     $('#hmLiveGo').dataset.go = go;
@@ -229,7 +229,7 @@ App.register('home', (() => {
       `<span><small>${n}</small><em class="${ud(v)}">${sgn(v)}</em></span>`).join('')}<span><small>거래대금</small><em>${vol ? n2(vol / 1e12, 1) + '조' : '—'}</em></span></div>` : '';
     const tk = d.trend.kospi, day = tk && tk.day ? `${+tk.day.slice(4, 6)}/${+tk.day.slice(6)}` : '';
     $('#hmTrend').innerHTML = row('코스피', tk, d.vol && d.vol.KOSPI) + row('코스닥', d.trend.kosdaq, d.vol && d.vol.KOSDAQ) +
-      `<p class="hm-note">${day} 기준. 빨강은 순매수(샀다), 파랑은 순매도(팔았다)입니다. 외국인·기관이 함께 사는 날은 지수가 오르기 쉽습니다.</p>`;
+      `<p class="hm-note">${day} 기준. 빨강은 산 금액, 파랑은 판 금액이 더 많다는 뜻이에요. 외국인과 기관이 같이 사는 날은 지수가 오르기 쉬워요.</p>`;
     $('#hmWorld').innerHTML = d.world.map(w => `<div class="hm-w" title="${esc(w.name)} · ${w.open ? '거래 중' : '마감'}${w.delay ? ` · ${w.delay}분 지연` : ''}">
       <span>${esc(WNAME[w.c] || w.name)}${w.open ? '<i class="hm-dot"></i>' : ''}</span><b>${n2(w.p)}</b><em class="${ud(w.r)}">${sgn(w.r, 2)}%</em></div>`).join('');
     $('#hmTop').innerHTML = d.top.map((s, i) => `<a class="hm-tp" href="https://m.stock.naver.com/domestic/stock/${esc(s.c)}/total" data-stock="${esc(s.c)}" data-stock-name="${esc(s.name)}" title="시가총액 ${esc(s.cap || '')} · 누르면 주가 그래프">
@@ -292,7 +292,7 @@ App.register('home', (() => {
     items.sort((a, b) => rank(a) - rank(b));
     const MAX = 8, ul = $('#hmEv');
     $('#hmEvN').textContent = items.length ? `${items.length}건` : '';
-    if (!items.length) { ul.innerHTML = '<li class="hm-empty">오늘은 등록된 일정이 없습니다.</li>'; return; }
+    if (!items.length) { ul.innerHTML = '<li class="hm-empty">오늘은 일정이 없어요.</li>'; return; }
     ul.innerHTML = items.slice(0, MAX).map(x => {
       const key = CT && CT.isKey(x.t);
       const txt = CT ? CT.flagOf(x.t) + esc(CT.kw(x.t)) : esc(x.t);
@@ -316,7 +316,7 @@ App.register('home', (() => {
       ...now.map(r => line(r, r.e === T ? ['end', '오늘 마감'] : ['now', '청약 중'])),
       ...soon.slice(0, 4).map(r => line(r, ['soon', '예정'])),
     ];
-    $('#hmSubs').innerHTML = html.length ? `<ul class="hm-list hm-sl">${html.join('')}</ul>` : '<p class="hm-empty">오늘 청약·상장이 없고, 일주일 안에 예정된 청약도 없습니다.</p>';
+    $('#hmSubs').innerHTML = html.length ? `<ul class="hm-list hm-sl">${html.join('')}</ul>` : '<p class="hm-empty">오늘은 청약·상장이 없고, 일주일 안에 잡힌 청약도 없어요.</p>';
   }
 
   // ── 오늘 보호예수 해제 ──
@@ -329,7 +329,7 @@ App.register('home', (() => {
     });
     const H = ((D.LOCK || {})[T] || []).map(r => ({ n: r[0], per: r[1], sh: +String(r[2]).replace(/,/g, '') || 0 }));
     const man = v => v >= 1e4 ? Math.round(v / 1e4).toLocaleString('ko-KR') + '만주' : v.toLocaleString('ko-KR') + '주';
-    if (!L.length && !H.length) { $('#hmLock').innerHTML = '<p class="hm-empty">오늘 풀리는 물량이 없습니다.</p>'; return; }
+    if (!L.length && !H.length) { $('#hmLock').innerHTML = '<p class="hm-empty">오늘 풀리는 물량이 없어요.</p>'; return; }
     const tot = [...L, ...H].reduce((s, x) => s + x.sh, 0);
     L.sort((a, b) => b.sh - a.sh);
     $('#hmLock').innerHTML = `<p class="hm-sum">${L.length + H.length}건 · 합계 <b>${man(tot)}</b></p><ul class="hm-list hm-ll">` +
@@ -349,13 +349,13 @@ App.register('home', (() => {
     const F = D.FG || {}, i = (F.score || []).length - 1, ds = i >= 0 ? F.dates[i] : '';
     const kr = i >= 0 ? box('<i class="hm-cc kr">KR</i>', '한국', F.score[i], `${+ds.slice(4, 6)}/${+ds.slice(6)} 장 마감 기준`) : '';
     const us = D.CNN ? box('<i class="hm-cc us">US</i>', '미국', D.CNN.now, 'CNN 기준') : '';
-    $('#hmFg').innerHTML = kr + us || '<p class="hm-empty">자료를 불러오지 못했습니다.</p>';
+    $('#hmFg').innerHTML = kr + us || '<p class="hm-empty">자료를 불러오지 못했어요.</p>';
   }
 
   async function load() {
     try { D = await Najuda.load(); } catch (e) { D = null; }
     try { OWN = await Najuda.loadOwn(); } catch (e) { OWN = null; }
-    if (!D) { ['#hmEv', '#hmSubs', '#hmLock', '#hmFg'].forEach(s => { $(s).innerHTML = '<p class="hm-empty">자료를 불러오지 못했습니다.</p>'; }); return; }
+    if (!D) { ['#hmEv', '#hmSubs', '#hmLock', '#hmFg'].forEach(s => { $(s).innerHTML = '<p class="hm-empty">자료를 불러오지 못했어요.</p>'; }); return; }
     events(); subs(); locks(); fg();
   }
 

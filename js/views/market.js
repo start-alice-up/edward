@@ -189,8 +189,8 @@
     <div class="ad-cards"></div>
     <div class="ad-info"><div>
       <h3>ADR(등락비율)</h3>
-      <p>ADR(Advance Decline Ratio)은 최근 20거래일간 상승 종목 수 합계를 하락 종목 수 합계로 나눈 백분율 지표입니다. 지수 등락만으로 파악하기 어려운 시장 전반의 매수·매도 강도를 가늠하는 데 활용됩니다.</p>
-      <p>100%는 상승 종목 수와 하락 종목 수가 균형을 이룬 상태를 의미하며, 일반적으로 120% 이상은 과열권, 75% 이하는 침체(바닥)권으로 해석합니다.</p>
+      <p>ADR은 최근 20거래일 동안 오른 종목 수를 내린 종목 수로 나눈 값이에요. 지수만 봐서는 알기 어려운, 시장 전체의 사는 힘과 파는 힘을 볼 수 있어요.</p>
+      <p>100%면 오른 종목과 내린 종목 수가 같아요. 보통 120%를 넘으면 과열, 75% 아래면 침체(바닥)로 봐요.</p>
       <div class="ad-zones"><span class="ad-b-hot">120 이상 · 과열 구간</span><span class="ad-b-mid">75~120 · 중립</span><span class="ad-b-cold">75 이하 · 침체(바닥권) 구간</span></div>
     </div><div class="ad-fx">ADR = (최근 20일 상승 종목 수 합계 ÷ 최근 20일 하락 종목 수 합계) × 100</div></div>
     ${adPanel('k', '코스피', '#4472c4')}${adPanel('q', '코스닥', '#ed7d31')}`,
@@ -272,10 +272,10 @@
   });
   view('val', {
     fitW: 1062,
-    html: `<div class="vl-intro"><b>밸류에이션 (PER · PBR · 시가총액)</b> — 코스피·코스닥 전체가 지금 이익·자산 대비 비싼지 싼지 과거와 비교합니다.
-      점선은 선택 기간 평균, 연한 띠는 평균 ±1 표준편차 범위. 띠 아래면 <b class="lo">저평가 구간</b>, 위면 <b class="hi">고평가 구간</b>.</div>
+    html: `<div class="vl-intro"><b>밸류에이션 (PER · PBR · 시가총액)</b> — 코스피·코스닥 전체가 이익과 자산에 비해 지금 비싼지 싼지 과거와 비교해요.
+      점선은 고른 기간의 평균, 연한 띠는 평균 ±1 표준편차 범위예요. 띠 아래면 <b class="lo">저평가 구간</b>, 위면 <b class="hi">고평가 구간</b>.</div>
       <div class="vl-rows"></div>
-      <div class="vl-note">* 지수 버튼을 누르면 회색 선으로 코스피·코스닥 지수가 함께 표시됩니다(왼쪽 숫자가 지수). 다시 누르면 사라집니다.<br>* 월말 기준 · 시가총액 단위 조원 · PER = 시가총액 ÷ 순이익, PBR = 시가총액 ÷ 순자산</div>`,
+      <div class="vl-note">* 지수 버튼을 누르면 코스피·코스닥 지수가 회색 선으로 같이 나와요(왼쪽 숫자가 지수). 다시 누르면 사라져요.<br>* 월말 기준 · 시가총액 단위 조원 · PER = 시가총액 ÷ 순이익, PBR = 시가총액 ÷ 순자산</div>`,
     init(root, DATA) {
       const V = DATA.VAL, box = root.querySelector('.vl-rows');
       box.innerHTML = ['per', 'pbr', 'cap'].map(fl => `<div class="vl-row">${vlCard(V, 'k', fl)}${vlCard(V, 'q', fl)}</div>`).join('');
@@ -314,10 +314,10 @@
   }
   view('exp', {
     data: () => Najuda.loadExp(),
-    html: `<div class="ex-intro"><b>수출입 데이터</b> — 관세청 수출입무역통계의 품목별 월간 수출액입니다. 빨간 막대가 가장 최근 달이고, 막대에 마우스를 올리거나 손가락을 대면 그 달의 수출액이 보입니다.
+    html: `<div class="ex-intro"><b>수출입 데이터</b> — 관세청 통계의 품목별 월간 수출액이에요. 빨간 막대가 가장 최근 달이고, 막대에 마우스를 올리거나 손가락을 대면 그 달 수출액이 보여요.
       <div class="ex-rng"><button type="button" data-r="all" class="on">전체</button><button type="button" data-r="36">3년</button><button type="button" data-r="12">1년</button></div></div>
       <div class="ex-grid"></div>
-      <div class="ex-note">* 단위 백만 달러(US$mm), 수출 신고금액 기준 · 출처: <a href="https://tradedata.go.kr/" target="_blank" rel="noopener noreferrer">관세청 수출입무역통계 ↗</a> · 매월 15일경 전월 확정치로 갱신<br>* 전년비는 가장 최근 달과 1년 전 같은 달을 비교한 값입니다.<span class="ex-fx"></span></div>`,
+      <div class="ex-note">* 단위 백만 달러(US$mm), 수출 신고금액 기준 · 출처: <a href="https://tradedata.go.kr/" target="_blank" rel="noopener noreferrer">관세청 수출입무역통계 ↗</a> · 매월 15일경 전월 확정치로 갱신<br>* 전년비는 가장 최근 달을 1년 전 같은 달과 비교한 값이에요.<span class="ex-fx"></span></div>`,
     init(root, E) {
       const lm = E.months.at(-1), g = root.querySelector('.ex-grid');
       g.innerHTML = E.items.map(it => {
@@ -325,8 +325,8 @@
         return `<div class="ex-card"><div class="ex-top"><div><div class="ex-ttl">${esc(it.n)}</div><div class="ex-hs">HS ${esc(it.hs)}</div></div><div class="ex-now"><div class="ex-val">${E.fx ? `<span class="ex-krw">${exKrw(v, E.fx)}</span>` : ''}${exFmt(v)}<small>백만$</small></div>${y == null ? '' : `<div class="ex-yoy ${y >= 0 ? 'up' : 'dn'}">${+lm.slice(4)}월 · 전년비 ${y >= 0 ? '+' : ''}${y.toFixed(1)}%</div>`}</div></div><div class="ex-wrap"><svg class="ex-svg" data-k="${esc(it.k)}"></svg><div class="ex-tip"></div></div></div>`;
       }).join('');
       hoverable(g.querySelectorAll('.ex-svg'), exHover);
-      if (E.fx) root.querySelector('.ex-fx').innerHTML = `<br>* 원화 금액은 ${+E.fxm.slice(5)}월 평균 원/달러 환율(${Math.round(E.fx).toLocaleString('en-US')}원)로 환산한 값입니다.`;
-      if (E._src === 'snapshot') root.querySelector('.ex-fx').insertAdjacentHTML('beforeend', '<br>* 원본에 접속하지 못해 저장해 둔 데이터를 보여 주고 있습니다.');
+      if (E.fx) root.querySelector('.ex-fx').innerHTML = `<br>* 원화 금액은 ${+E.fxm.slice(5)}월 평균 원/달러 환율(${Math.round(E.fx).toLocaleString('en-US')}원)로 바꾼 값이에요.`;
+      if (E._src === 'snapshot') root.querySelector('.ex-fx').insertAdjacentHTML('beforeend', '<br>* 원본에 연결하지 못해서 저장해 둔 자료를 보여 주고 있어요.');
       root.querySelector('.ex-rng').onclick = e => {
         const r = e.target.dataset.r; if (!r) return; exR = r;
         root.querySelectorAll('.ex-rng button').forEach(b => b.classList.toggle('on', b.dataset.r === r));

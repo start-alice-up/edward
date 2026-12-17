@@ -104,7 +104,7 @@
     $('.sb-title').textContent = fmt(sel) + ' 공모주 청약';
     let h = on.map(x => card(x, stOf(x, T))).join('');
     if (!h) {
-      h = '<div class="sbe">이 날 청약 일정이 없어요.</div>';
+      h = '<div class="sbe">이날은 청약 일정이 없어요.</div>';
       const up = SB.filter(x => x.s > sel);
       if (up.length) { const d0 = up[0].s; h += `<div class="sbnext">다음 청약 · ${fmt(d0)}</div>` + up.filter(x => x.s === d0).map(x => card(x, stOf(x, T))).join(''); }
     }

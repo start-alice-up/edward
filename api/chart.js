@@ -30,7 +30,7 @@ module.exports = async (req, res) => {
       const r = await get(`https://ac.stock.naver.com/ac?q=${encodeURIComponent(name)}&target=stock`);
       const items = ((r && r.items) || []).filter(x => x.nationCode === 'KOR' && /^[0-9]{5}[0-9A-Z]$/.test(x.code));
       const hit = items.find(x => x.name === name) || items.find(x => x.name.replace(/\s/g, '') === name.replace(/\s/g, '')) || items[0];
-      if (!hit) return send(res, 404, { error: '종목을 찾지 못했습니다' }, 's-maxage=600');
+      if (!hit) return send(res, 404, { error: '종목을 찾지 못했어요' }, 's-maxage=600');
       code = hit.code; market = hit.typeName || '';
     }
     const now = new Date(Date.now() + 9 * 3600e3), from = new Date(now.getTime() - 3 * 366 * 864e5);
@@ -41,7 +41,7 @@ module.exports = async (req, res) => {
     ]);
     const rows = (Array.isArray(bars) ? bars : []).filter(b => b.closePrice > 0)
       .map(b => [b.localDate, b.openPrice, b.highPrice, b.lowPrice, b.closePrice, b.accumulatedTradingVolume || 0]);
-    if (!rows.length) return send(res, 404, { error: '차트 자료가 없습니다' }, 's-maxage=300');
+    if (!rows.length) return send(res, 404, { error: '차트 자료가 없어요' }, 's-maxage=300');
     const c = basic && num(basic.compareToPreviousClosePrice), p = basic && num(basic.closePrice);
     const down = basic && basic.compareToPreviousPrice && ['4', '5'].includes(basic.compareToPreviousPrice.code);
     send(res, 200, {
@@ -50,5 +50,5 @@ module.exports = async (req, res) => {
       info: ((integ && integ.totalInfos) || []).map(x => [x.key, x.value]),
       rows,
     }, 's-maxage=60, stale-while-revalidate=300');
-  } catch (e) { send(res, 502, { error: '시세 출처에서 받지 못했습니다' }); }
+  } catch (e) { send(res, 502, { error: '시세를 받지 못했어요' }); }
 };

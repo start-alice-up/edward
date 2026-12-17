@@ -14,7 +14,7 @@
       <section class="hero">
         <p class="hero-eyebrow">NEWS</p>
         <h1>증시 뉴스</h1>
-        <p>주가를 움직이는 기사와, 증시 주요일정에 올라 있는 일정의 관련 기사를 모았습니다. 제목을 누르면 원문이 새 창으로 열립니다.</p>
+        <p>주가를 움직이는 기사와, 주요일정에 올라 있는 일정의 관련 기사를 모았어요. 제목을 누르면 원문이 새 창에서 열려요.</p>
       </section>
       <div class="nw-grid">
         <section class="card nw-card">
@@ -48,9 +48,9 @@
     const list = N.items.filter(n => (!opt.k || n.k === opt.k) && (!opt.q || (n.h + ' ' + n.s).toLowerCase().includes(opt.q)));
     $('#nwList').innerHTML = list.slice(0, shown).map(n => `<li><a href="${esc(n.u)}" target="_blank" rel="noopener">
       <span class="nw-t">${esc(n.h)}</span>
-      <span class="nw-m"><i class="hm-nk k-${n.k}">${esc(T[n.k] || '')}</i>${esc(n.s)} · ${ago(n.d)}</span></a></li>`).join('') || '<li class="nw-empty">조건에 맞는 기사가 없습니다.</li>';
+      <span class="nw-m"><i class="hm-nk k-${n.k}">${esc(T[n.k] || '')}</i>${esc(n.s)} · ${ago(n.d)}</span></a></li>`).join('') || '<li class="nw-empty">조건에 맞는 기사가 없어요.</li>';
     $('#nwMore').hidden = list.length <= shown;
-    $('#nwSub').textContent = `최근 하루 · ${Util.hm(N.t)} 기준 · 5분마다 새로 받습니다`;
+    $('#nwSub').textContent = `최근 하루 · ${Util.hm(N.t)} 기준 · 5분마다 새로 받아요`;
   }
 
   async function load() {
@@ -61,9 +61,9 @@
       if (r.status === 404) throw new Error('off');
       const d = await r.json();
       if (d && d.items && d.items.length) { N = d; render(); }
-      else if (!N) $('#nwSub').textContent = '지금은 기사를 받지 못했습니다. 잠시 뒤 새로고침을 눌러 보세요.';
+      else if (!N) $('#nwSub').textContent = '기사를 받지 못했어요. 잠시 뒤에 새로고침을 눌러 주세요.';
     } catch (e) {
-      if (!N) { $('#nwSub').textContent = ''; $('#nwList').innerHTML = '<li class="nw-empty">시장 뉴스는 배포된 사이트(또는 node tools/dev.js)에서 나옵니다.</li>'; }
+      if (!N) { $('#nwSub').textContent = ''; $('#nwList').innerHTML = '<li class="nw-empty">시장 뉴스는 배포된 사이트에서만 나와요.</li>'; }
     }
   }
 
@@ -72,7 +72,7 @@
     let D = null, OWN = null;
     try { D = await Najuda.load(); OWN = await Najuda.loadOwn(); } catch (e) {}
     const NEWS = (OWN && OWN.extra && OWN.extra.news) || {};
-    if (!D || !D.months) { $('#nwCal').innerHTML = '<p class="nw-empty">일정 자료를 불러오지 못했습니다.</p>'; return; }
+    if (!D || !D.months) { $('#nwCal').innerHTML = '<p class="nw-empty">일정 자료를 불러오지 못했어요.</p>'; return; }
     const today = Util.kDate(Date.now()), lo = Util.kDate(Date.now() - 3 * Util.DAY), hi = Util.kDate(Date.now() + 21 * Util.DAY);
     const CT = window.MN && window.MN.calTools, days = {};
     for (const [mk, M] of Object.entries(D.months)) for (const [label, items] of M.D) {
@@ -93,7 +93,7 @@
           <span class="nw-ev">${x.key ? '<i>주요</i>' : ''}${esc(x.t)}</span>
           <span class="nw-t">${esc(x.n.h)}</span>
           <span class="nw-m">${esc(x.n.s || '')}${x.n.d ? ' · ' + Util.md(Date.parse(x.n.d)) : ''}</span></a></li>`).join('')}</ul></div>`;
-    }).join('') || '<p class="nw-empty">이 기간 일정에 연결된 기사가 아직 없습니다.</p>';
+    }).join('') || '<p class="nw-empty">이 기간 일정에 연결된 기사가 아직 없어요.</p>';
   }
 
   App.register('news', {

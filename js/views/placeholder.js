@@ -4,7 +4,7 @@
   App.register(id, {
     mount(el) {
       const v = App.VIEWS.find(x => x.id === id);
-      el.innerHTML = `<div class="card placeholder"><b>${v.name}</b>준비 중입니다.</div>`;
+      el.innerHTML = `<div class="card placeholder"><b>${v.name}</b>준비 중이에요.</div>`;
     },
   });
 });

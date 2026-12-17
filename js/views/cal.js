@@ -205,7 +205,7 @@ const makeCal = VIEW => {
     };
     const P = $('.daypop');
     P.innerHTML = `<div class="ph"><b>${MONTH}월 ${d}일 (${dow})</b><span>${items.length}건</span><button class="px" type="button" aria-label="닫기">×</button></div>
-      <div class="pbody">${notice}${groups.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('') || '<div class="pempty">해당 조건의 일정이 없어요.</div>'}</div>`;
+      <div class="pbody">${notice}${groups.map(([id, name, g]) => `<div class="pg ${id}"><div class="pgh">${name}<small>${g.length}</small></div>${g.map(row).join('')}</div>`).join('') || '<div class="pempty">조건에 맞는 일정이 없어요.</div>'}</div>`;
     placePop(P, d, anchor);
   }
   function placePop(P, d, anchor) {
@@ -262,7 +262,7 @@ const makeCal = VIEW => {
     const L = lockList(sel), dow = DOW[(FIRST_DOW + sel - 1) % 7];
     $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow}) 보호예수 해제<small>${L.length}종목</small>`;
     const notice = (HOL[hkey(sel)] || []).map(x => `<div class="hnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
-    if (!L.length) { $('.list').innerHTML = notice + '<div class="empty-msg">이날 보호예수 해제 일정이 없어요.</div>'; return; }
+    if (!L.length) { $('.list').innerHTML = notice + '<div class="empty-msg">이날은 풀리는 보호예수가 없어요.</div>'; return; }
     // 종목 이름을 누르면 원문: 기관확약은 그 종목의 DART 증권발행실적보고서, 보호예수는 예탁원 보도자료 글
     const href = x => x.rcp ? `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${x.rcp}` : x.url || 'https://www.ksd.or.kr/ko/about-ksd/ksd-news/press-release';
     const tip = x => x.rcp ? 'DART 증권발행실적보고서 원문 열기' : x.url ? '예탁결제원 보도자료 원문 열기' : '예탁결제원 보도자료 목록 열기';
@@ -307,7 +307,7 @@ const makeCal = VIEW => {
     $('.dayTitle').innerHTML = `${MONTH}월 ${sel}일 (${dow})<small>${items.length}건</small>`;
     const L = $('.list');
     const notice = (HOL[hkey(sel)] || []).map(x => `<div class="hnote ${x[0]}"><b>${esc(x[1])}</b> ${esc(x[2])}</div>`).join('');
-    if (!items.length) { L.innerHTML = notice + '<div class="empty-msg">해당 조건의 일정이 없어요.</div>'; return; }
+    if (!items.length) { L.innerHTML = notice + '<div class="empty-msg">조건에 맞는 일정이 없어요.</div>'; return; }
     const sorted = [...items].sort((a, b) => (!!ipoKey(b.t)) - (!!ipoKey(a.t)) || isKey(b.t) - isKey(a.t) || b.h - a.h);
     L.innerHTML = notice + sorted.map(it => {
       const k = ipoKey(it.t);
@@ -372,9 +372,9 @@ const makeCal = VIEW => {
         return `<div class="wrow ${isKey(it.t) ? 'key' : ''}"><div class="wl"><span class="dot ${dot(it.t)}"></span><span class="st">${stars(it)}</span><span class="tx">${isKey(it.t) ? '🔥 ' : ''}${ownTag(it)}<b>${ttl(wClean(it.t))}${verMark(it)}</b>${sub ? ` <span class="sub">· ${esc(sub)}</span>` : ''}</span><span class="tm ${tm ? '' : 'none'}">${tm ? tm.tm + (tm.nx ? '<small>다음날</small>' : '') : '—'}</span></div>${srcBox(it, esc(k ? DATA.IPO[k].text : it.c), 'wc')}</div>`;
       }).join('');
       const hb = hbHtml(hl);
-      h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">해당 조건의 일정이 없어요.</div>'}</div></div>`;
+      h += `<div class="wday ${dow === 0 ? 'sun' : ''} ${dow === 6 ? 'sat' : ''} ${isToday(d) ? 'today' : ''} ${hl.some(x => x[0] === 'kr') ? 'off' : ''}" data-d="${d}"><div class="wdate"><b>${d}</b><span>${MONTH}월 · ${DOW[dow]}요일</span>${hb ? `<div class="hbw">${hb}</div>` : ''}</div><div class="wrows">${rows || '<div class="wempty">조건에 맞는 일정이 없어요.</div>'}</div></div>`;
     }
-    $('.wlist').innerHTML = h || '<div class="wempty">해당 조건의 일정이 없어요.</div>';
+    $('.wlist').innerHTML = h || '<div class="wempty">조건에 맞는 일정이 없어요.</div>';
   }
 
   function wScroll() {
@@ -417,7 +417,7 @@ const makeCal = VIEW => {
       const S = Object.entries(OWN.sources).filter(([k]) => k !== 'usq').map(([, v]) => v), ok = S.filter(s => s.ok).length;   // 시세 출처는 일정 출처 수에서 뺀다
       b = ` · 직접 수집 ${OWN.generated.slice(5).replace('-', '/')} (${ok}/${S.length}곳)`;
       tip = S.map(s => `${s.ok ? '✓' : '✗'} ${s.label}${s.ok ? ` ${s.n}건` : ` — ${s.err}`}`).join('\n');
-    } else tip = '직접 수집 데이터 없음: python tools/collect.py 를 실행하면 생깁니다';
+    } else tip = '아직 수집한 자료가 없어요 (python tools/collect.py 를 돌리면 생겨요)';
     const el = $('.cv-src');
     el.textContent = a + b;
     el.title = tip;
