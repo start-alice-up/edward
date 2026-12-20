@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20 06:55",
+ "generated": "2026-12-20 10:50",
  "sources": {
   "ksd": {
    "label": "한국예탁결제원 의무보유 해제",
@@ -55,7 +55,7 @@
    "url": "https://finance.yahoo.com/",
    "ok": true,
    "n": 32,
-   "at": "2026-12-20 06:55"
+   "at": "2026-12-20 10:50"
   },
   "news": {
    "label": "일정별 원문 기사(Google 뉴스)",
@@ -76,7 +76,7 @@
    "url": "https://finance.yahoo.com/",
    "ok": true,
    "n": 41,
-   "at": "2026-12-20 06:55"
+   "at": "2026-12-20 10:50"
   }
  },
  "items": [
